@@ -4,7 +4,7 @@
 
 Version 1.1 replaces version 1.0. It names RBJ Global LLC as the Project
 Maintainer, covers both Trading Agents Lab repositories, and updates the
-signing statement in section 6. The license terms are otherwise unchanged.
+signing statement in section 6. The wording of sections 1 to 5 is unchanged.
 
 Thank you for your interest in contributing to Trading Agents Lab or Trading
 Agents Lab Pro (together, "the Project", developed at
@@ -109,14 +109,17 @@ NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE.
 
 ## 6. How to Sign
 
-To sign this Agreement, post the following statement as a comment on Your pull
-request to the Project, on its own and exactly as written:
+To sign, use Your own GitHub account to post the following statement, on its
+own, on the pull request that includes Your Contribution:
 
 ```
 I have read and agree to the Trading Agents Lab Contributor License Agreement (CLA.md) version 1.1.
 ```
 
-The automated CLA check on the pull request records Your GitHub account, the
-comment, and its date as Your signature. A signature applies to all subsequent
-Contributions You make to the same repository under this Agreement, until a new
-version of the CLA is published, at which point You will be asked to re-sign.
+By posting the statement, You intend to sign this Agreement electronically.
+The check records Your GitHub username and account ID, the comment ID and
+timestamp, and the repository and pull request identifiers. Your signature
+covers Your Contributions in that pull request and later Contributions You
+submit to that repository under version 1.1. To contribute to the other
+repository, sign there separately. When a new version takes effect, You will
+be asked to sign it for new Contributions.
