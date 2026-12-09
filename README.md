@@ -323,7 +323,7 @@ Trading Agents Lab uses a **dual-license** structure:
 | Code | License | File |
 |---|---|---|
 | All new code in this repo (`desktop/`, `engine/`, `tools/`, `docs/`, etc.) | GNU Affero General Public License v3.0 | [`LICENSE`](LICENSE) |
-| Upstream `tradingagents/` core (vendored, lightly modified) | Apache License 2.0 | [`LICENSE-APACHE`](LICENSE-APACHE) |
+| Upstream `tradingagents/` core (vendored, unmodified) | Apache License 2.0 | [`LICENSE-APACHE`](LICENSE-APACHE) |
 
 The combined work is distributed under **AGPL-3.0**. The Apache 2.0 portions remain individually identifiable. See [`NOTICE`](NOTICE) for full attribution.
 

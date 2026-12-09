@@ -1,9 +1,16 @@
-# TradingAgentsLab Contributor License Agreement (CLA)
+# Trading Agents Lab Contributor License Agreement (CLA)
 
-**Version 1.0 — Effective 2026**
+**Version 1.1, effective December 9, 2026**
 
-Thank you for your interest in contributing to TradingAgentsLab ("the Project"),
-maintained by Junaid Siddiqi ("the Project Maintainer"). This Contributor License
+Version 1.1 replaces version 1.0. It names RBJ Global LLC as the Project
+Maintainer, covers both Trading Agents Lab repositories, and updates the
+signing statement in section 6. The wording of sections 1 to 5 is unchanged.
+
+Thank you for your interest in contributing to Trading Agents Lab or Trading
+Agents Lab Pro (together, "the Project", developed at
+https://github.com/RBJGlobal/TradingAgentsLab and
+https://github.com/RBJGlobal/TradingAgentsLab-Pro), maintained by RBJ Global LLC
+("the Project Maintainer"). This Contributor License
 Agreement ("Agreement") clarifies the intellectual property license granted with
 Contributions from any person or entity. This license is for your protection as
 a Contributor as well as the protection of the Project and its users.
@@ -102,12 +109,17 @@ NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE.
 
 ## 6. How to Sign
 
-To sign this Agreement, add the following statement as a comment on Your
-first pull request to the Project:
+To sign, use Your own GitHub account to post the following statement, on its
+own, on the pull request that includes Your Contribution:
 
-> I, **[Your Full Legal Name]** (**[Your Email Address]**), have read and
-> agree to the TradingAgentsLab Contributor License Agreement, version 1.0.
+```
+I have read and agree to the Trading Agents Lab Contributor License Agreement (CLA.md) version 1.1.
+```
 
-A signature on one pull request applies to all subsequent contributions
-You make to the Project under this Agreement, until a new version of the
-CLA is published, at which point You will be asked to re-sign.
+By posting the statement, You intend to sign this Agreement electronically.
+The check records Your GitHub username and account ID, the comment ID and
+timestamp, and the repository and pull request identifiers. Your signature
+covers Your Contributions in that pull request and later Contributions You
+submit to that repository under version 1.1. To contribute to the other
+repository, sign there separately. When a new version takes effect, You will
+be asked to sign it for new Contributions.

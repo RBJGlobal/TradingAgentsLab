@@ -4,7 +4,7 @@
 #   npm run dist:mac      # full dmg + zip (needs signing creds to be shippable)
 appId: ai.tradingagentslab.desktop
 productName: Trading Agents Lab
-copyright: Copyright 2026 RBJ Global
+copyright: Copyright 2026 RBJ Global LLC
 
 directories:
   output: release

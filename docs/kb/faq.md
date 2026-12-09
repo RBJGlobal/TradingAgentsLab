@@ -46,7 +46,7 @@ No. The agent debate produces a committee assessment: an analytical stance on ho
 
 Trading Agents Lab additions (the desktop app and engine sidecar) are licensed under **AGPL-3.0**. The upstream Python core (`tradingagents/`) is Apache 2.0 and remains Apache 2.0.
 
-The `LICENSE` file contains AGPL-3.0. `LICENSE-APACHE` contains the Apache 2.0 text. `NOTICE` records modification and attribution. `CLA.md` describes the Contributor License Agreement.
+The `LICENSE` file contains AGPL-3.0. `LICENSE-APACHE` contains the Apache 2.0 text. `NOTICE` records attribution. `CLA.md` describes the Contributor License Agreement.
 
 ### What does AGPL-3.0 mean for users?
 
@@ -54,7 +54,7 @@ You can use, modify, and distribute Trading Agents Lab. If you distribute a modi
 
 ### What does Apache 2.0 mean for the upstream code?
 
-The `tradingagents/` directory contains code from Tauric Research's TradingAgents, licensed Apache 2.0. It can be used, modified, and distributed freely. Trading Agents Lab preserves this license in `LICENSE-APACHE` and records modifications in `NOTICE` as required by Apache 2.0 §4(b).
+The `tradingagents/` directory contains code from Tauric Research's TradingAgents, licensed Apache 2.0. It can be used, modified, and distributed freely. Trading Agents Lab includes it unmodified, preserves its license in `LICENSE-APACHE`, and records attribution in `NOTICE`.
 
 ---
 

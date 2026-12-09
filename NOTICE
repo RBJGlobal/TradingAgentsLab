@@ -1,5 +1,5 @@
 TradingAgentsLab
-Copyright 2026 Junaid Siddiqi
+Copyright 2026 RBJ Global LLC
 
 This product is a derivative work based on TradingAgents:
   TradingAgents
@@ -18,7 +18,7 @@ as LICENSE-APACHE.
 
 All NEW code, modifications, and additions contributed to TradingAgentsLab
 (including but not limited to the desktop UI, integrations, and enhancements
-authored by Junaid Siddiqi or contributors) are licensed under the GNU
+authored by RBJ Global LLC or contributors) are licensed under the GNU
 Affero General Public License, Version 3.0 (AGPL-3.0). A copy of that license
 is included in this repository as LICENSE.
 
@@ -36,10 +36,12 @@ Software Foundation guidance), permitting this combination.
 MODIFICATIONS
 ================================================================================
 
-In accordance with Section 4(b) of the Apache License 2.0, files modified
-from the original TradingAgents source carry prominent notices indicating
-the changes. See the project commit history (`git log`) for a complete and
-authoritative record of changes made by TradingAgentsLab contributors.
+The bundled TradingAgents source (`tradingagents/`) is currently unmodified,
+identical to upstream TradingAgents commit 7e9e7b8 (2026-05-01). Should any
+upstream file be modified in the future, then in accordance with Section 4(b)
+of the Apache License 2.0 it will carry a prominent notice indicating the
+change. The project commit history (`git log`) is the complete and
+authoritative record of any such changes.
 
 ================================================================================
 
@@ -57,7 +59,7 @@ its own copyright and license. Inclusion does not transfer ownership.
   reflects the published `package.json`).
 
   Used in the desktop application's Electron main process to handle the
-  OpenAI OAuth (Codex / ChatGPT subscription) login flow — PKCE state,
+  OpenAI OAuth (Codex / ChatGPT subscription) login flow: PKCE state,
   the localhost callback listener on port 1455, browser-callback +
   manual-paste fallback, and access/refresh token exchange. The MIT
   license permits this combination with the AGPL-3.0 portions of

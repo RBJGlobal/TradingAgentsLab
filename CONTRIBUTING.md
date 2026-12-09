@@ -24,8 +24,8 @@ project's Contributor License Agreement. The CLA is in `CLA.md`.
 The CLA accomplishes two things:
 1. Confirms that you have the right to contribute the code (you wrote it,
    or you have permission from the rights holder).
-2. Grants the project maintainers a copyright license to use, modify, and
-   redistribute your contribution — including the right to **dual-license**
+2. Grants the Project Maintainer (RBJ Global LLC) a copyright license to
+   use, modify, and redistribute your contribution, including the right to **dual-license**
    the project in the future (e.g., to offer commercial licenses alongside
    AGPL-3.0).
 
@@ -43,7 +43,7 @@ cannot be merged until every commit author has signed.
    exactly as written:
 
    ```
-   I have read and agree to the TradingAgentsLab Contributor License Agreement (CLA.md) version 1.0.
+   I have read and agree to the Trading Agents Lab Contributor License Agreement (CLA.md) version 1.1.
    ```
 
 Your GitHub account is recorded as your signature, with the date, on this
@@ -56,7 +56,7 @@ your GitHub account's addresses. If the check does not update, comment
 ## Pull Request Process
 
 1. Fork the repository and create a feature branch off `main`.
-2. Make your change. Keep PRs focused — one logical change per PR.
+2. Make your change. Keep PRs focused: one logical change per PR.
 3. If you modified a file that originated upstream from TradingAgents,
    add or update a notice at the top of that file indicating it was
    modified (Apache License 2.0 Section 4(b) requirement).
