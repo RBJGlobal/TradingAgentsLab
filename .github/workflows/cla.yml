@@ -46,13 +46,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: signatures/v1.1/cla.json
-          path-to-document: https://github.com/RBJGlobal/TradingAgentsLab/blob/ff8dc1b13fa56de03c35d03e8157a357cf9701a4/CLA.md
+          path-to-document: https://github.com/RBJGlobal/TradingAgentsLab/blob/a2447fbefb84dd9c5729684db0bcbc6629fde48b/CLA.md
           branch: cla-signatures
           allowlist: jaysidd,dependabot[bot]
           custom-pr-sign-comment: I have read and agree to the Trading Agents Lab Contributor License Agreement (CLA.md) version 1.1.
           custom-notsigned-prcomment: >-
             Thank you for your contribution to Trading Agents Lab. Before this pull request can be merged,
-            each commit author needs to agree to our [Contributor License Agreement, version 1.1](https://github.com/RBJGlobal/TradingAgentsLab/blob/ff8dc1b13fa56de03c35d03e8157a357cf9701a4/CLA.md).
+            each commit author needs to agree to our [Contributor License Agreement, version 1.1](https://github.com/RBJGlobal/TradingAgentsLab/blob/a2447fbefb84dd9c5729684db0bcbc6629fde48b/CLA.md).
             Please read it, then post the sentence below as a new comment on this pull request, exactly as written.
             Your GitHub account is recorded as the signature.
           custom-allsigned-prcomment: All commit authors on this pull request have agreed to the Contributor License Agreement (version 1.1). Thank you.
