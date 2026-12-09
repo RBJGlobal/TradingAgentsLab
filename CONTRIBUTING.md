@@ -34,15 +34,24 @@ assignment.
 
 ### How to sign
 
-For now, signing is done by:
-1. Reading `CLA.md` in full.
-2. Adding a comment to your first pull request stating:
-   > I have read and agree to the TradingAgentsLab Contributor License
-   > Agreement (CLA.md) version 1.0.
-3. Including your full legal name and email address in that comment.
+A CLA check runs on every pull request. If a commit author has not yet
+signed, it posts a comment with a link to `CLA.md`, and the pull request
+cannot be merged until every commit author has signed.
 
-Future versions of this project may use an automated CLA bot
-(e.g., CLA Assistant) to streamline this process.
+1. Read `CLA.md` in full.
+2. Post this sentence as a new comment on the pull request, on its own and
+   exactly as written:
+
+   ```
+   I have read and agree to the TradingAgentsLab Contributor License Agreement (CLA.md) version 1.0.
+   ```
+
+Your GitHub account is recorded as your signature, with the date, on this
+repository's `cla-signatures` branch. You sign once per repository; later
+pull requests pass on their own. The check matches commits to GitHub
+accounts by commit email, so make sure the email on your commits is one of
+your GitHub account's addresses. If the check does not update, comment
+`recheck`.
 
 ## Pull Request Process
 
@@ -52,8 +61,8 @@ Future versions of this project may use an automated CLA bot
    add or update a notice at the top of that file indicating it was
    modified (Apache License 2.0 Section 4(b) requirement).
 4. Run any existing tests and add new ones for new behavior.
-5. Open a PR against `main`. Sign the CLA in your PR comment if you have
-   not signed it on a previous PR.
+5. Open a PR against `main`. If the CLA check asks you to sign, follow
+   the steps in "How to sign" above.
 
 ## Reporting Issues
 
