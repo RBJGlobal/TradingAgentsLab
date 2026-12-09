@@ -1,9 +1,16 @@
-# TradingAgentsLab Contributor License Agreement (CLA)
+# Trading Agents Lab Contributor License Agreement (CLA)
 
-**Version 1.0 — Effective 2026**
+**Version 1.1, effective December 9, 2026**
 
-Thank you for your interest in contributing to TradingAgentsLab ("the Project"),
-maintained by Junaid Siddiqi ("the Project Maintainer"). This Contributor License
+Version 1.1 replaces version 1.0. It names RBJ Global LLC as the Project
+Maintainer, covers both Trading Agents Lab repositories, and updates the
+signing statement in section 6. The license terms are otherwise unchanged.
+
+Thank you for your interest in contributing to Trading Agents Lab or Trading
+Agents Lab Pro (together, "the Project", developed at
+https://github.com/RBJGlobal/TradingAgentsLab and
+https://github.com/RBJGlobal/TradingAgentsLab-Pro), maintained by RBJ Global LLC
+("the Project Maintainer"). This Contributor License
 Agreement ("Agreement") clarifies the intellectual property license granted with
 Contributions from any person or entity. This license is for your protection as
 a Contributor as well as the protection of the Project and its users.
@@ -102,12 +109,14 @@ NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE.
 
 ## 6. How to Sign
 
-To sign this Agreement, add the following statement as a comment on Your
-first pull request to the Project:
+To sign this Agreement, post the following statement as a comment on Your pull
+request to the Project, on its own and exactly as written:
 
-> I, **[Your Full Legal Name]** (**[Your Email Address]**), have read and
-> agree to the TradingAgentsLab Contributor License Agreement, version 1.0.
+```
+I have read and agree to the Trading Agents Lab Contributor License Agreement (CLA.md) version 1.1.
+```
 
-A signature on one pull request applies to all subsequent contributions
-You make to the Project under this Agreement, until a new version of the
-CLA is published, at which point You will be asked to re-sign.
+The automated CLA check on the pull request records Your GitHub account, the
+comment, and its date as Your signature. A signature applies to all subsequent
+Contributions You make to the same repository under this Agreement, until a new
+version of the CLA is published, at which point You will be asked to re-sign.
