@@ -64,7 +64,7 @@ export default function ConsentGate({ children }: { children: React.ReactNode })
             analysis can be wrong or incomplete. Any decision you make is your own.
           </p>
           <p>
-            This app is for personal, educational use. It is free and open source (AGPL-3.0) and is
+            This app is for personal, educational use. It is free and open source (Apache-2.0) and is
             provided without warranty of any kind.
           </p>
           <p>

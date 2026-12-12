@@ -44,17 +44,17 @@ No. The agent debate produces a committee assessment: an analytical stance on ho
 
 ### What license is Trading Agents Lab under?
 
-Trading Agents Lab additions (the desktop app and engine sidecar) are licensed under **AGPL-3.0**. The upstream Python core (`tradingagents/`) is Apache 2.0 and remains Apache 2.0.
+Trading Agents Lab is licensed under the **Apache License, Version 2.0**. This covers the desktop app, the engine sidecar, and the bundled upstream Python core (`tradingagents/`), which is also Apache 2.0.
 
-The `LICENSE` file contains AGPL-3.0. `LICENSE-APACHE` contains the Apache 2.0 text. `NOTICE` records attribution. `CLA.md` describes the Contributor License Agreement.
+The `LICENSE` file contains the Apache 2.0 text. `NOTICE` records copyright and attribution.
 
-### What does AGPL-3.0 mean for users?
+### What does Apache 2.0 mean for users?
 
-You can use, modify, and distribute Trading Agents Lab. If you distribute a modified version, you must make the source code of your modifications available under AGPL-3.0. Running it for your own use (even on a server) does not require publishing source.
+You can use, modify, and distribute Trading Agents Lab, including in your own projects, free of charge. If you redistribute it, keep the `LICENSE` and `NOTICE` files and mark any files you changed. The license also includes a patent grant from contributors.
 
-### What does Apache 2.0 mean for the upstream code?
+### Where does the upstream code come from?
 
-The `tradingagents/` directory contains code from Tauric Research's TradingAgents, licensed Apache 2.0. It can be used, modified, and distributed freely. Trading Agents Lab includes it unmodified, preserves its license in `LICENSE-APACHE`, and records attribution in `NOTICE`.
+The `tradingagents/` directory contains code from Tauric Research's TradingAgents, licensed Apache 2.0. Trading Agents Lab includes it unmodified and records attribution in `NOTICE`.
 
 ---
 
@@ -62,11 +62,11 @@ The `tradingagents/` directory contains code from Tauric Research's TradingAgent
 
 ### What is Trading Agents Lab Pro?
 
-Trading Agents Lab Pro is a separate desktop app, also free and open source under AGPL-3.0, that wires the same interface to the full research-grade multi-agent pipeline from the upstream project: tool-using analysts, multi-round bull/bear and risk debates, and a portfolio-manager assessment with the five-stance scale, modeled scenario range, and time horizon. It also offers a Quick analysis, the shorter single-pass debate, which usually finishes in about a minute. The source is public at github.com/RBJGlobal/TradingAgentsLab-Pro, and a signed macOS download is available on the [download page](https://tradingagentslab.ai/download/). See [pro.md](pro.md) and the [Pro docs](https://tradingagentslab.ai/docs/pro/getting-started/).
+Trading Agents Lab Pro is a separate desktop app, also free and open source under Apache 2.0, that wires the same interface to the full research-grade multi-agent pipeline from the upstream project: tool-using analysts, multi-round bull/bear and risk debates, and a portfolio-manager assessment with the five-stance scale, modeled scenario range, and time horizon. It also offers a Quick analysis, the shorter single-pass debate, which usually finishes in about a minute. The source is public at github.com/RBJGlobal/TradingAgentsLab-Pro, and a signed macOS download is available on the [download page](https://tradingagentslab.ai/download/). See [pro.md](pro.md) and the [Pro docs](https://tradingagentslab.ai/docs/pro/getting-started/).
 
 ### Does the Lite app stay free?
 
-Yes. The Lite app remains AGPL-3.0 and free, with no feature removals and no telemetry. Pro is a separate application, not a paywall inside this one. These docs describe the Lite app; Pro has its own set of docs.
+Yes. The Lite app remains free and open source, with no feature removals and no telemetry. Pro is a separate application, not a paywall inside this one. These docs describe the Lite app; Pro has its own set of docs.
 
 ---
 
@@ -80,7 +80,7 @@ Trading Agents Lab wraps this core in a desktop UI and a FastAPI sidecar, adds k
 
 ### Are changes being contributed back upstream?
 
-Not at this time. Trading Agents Lab is an independent fork under AGPL-3.0 for its additions.
+Not at this time. Trading Agents Lab is an independent fork, licensed Apache 2.0 like the upstream project.
 
 ---
 

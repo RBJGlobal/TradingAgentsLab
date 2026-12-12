@@ -5,9 +5,9 @@
 
 ## 1. Project posture
 
-TradingAgentsLab is an **AGPL-3.0 fork** of Tauric Research's TradingAgents (multi-agent LLM trading framework), positioned as the **"standalone trading companion for Clawless"** — independent product with ecosystem affinity.
+TradingAgentsLab is an **Apache-2.0 fork** of Tauric Research's TradingAgents (multi-agent LLM trading framework), positioned as the **"standalone trading companion for Clawless"** — independent product with ecosystem affinity.
 
-**Connection, not integration.** Founder framing (2026-05-07): TradingAgentsLab connects to Clawless the same way it connects to Alpaca or Yahoo Finance — one of N optional connectors, configured in Settings, fully optional. **No Clawless code inheritance.** No shared CSS variables, no copied components, no AGPL-license-compatibility question. Brand-level coherence (compatible dark palette + fonts) achieved through independent design, not code reuse.
+**Connection, not integration.** Founder framing (2026-05-07): TradingAgentsLab connects to Clawless the same way it connects to Alpaca or Yahoo Finance — one of N optional connectors, configured in Settings, fully optional. **No Clawless code inheritance.** No shared CSS variables, no copied components. Brand-level coherence (compatible dark palette + fonts) achieved through independent design, not code reuse.
 
 **Marketing posture (locked):** open-source educational lab + paper trading. Never recommend real-money trading. Sidesteps SEC investment-advisor scrutiny.
 
@@ -35,7 +35,7 @@ TradingAgentsLab is an **AGPL-3.0 fork** of Tauric Research's TradingAgents (mul
 TradingAgentsLab/
 ├── tradingagents/                  # upstream Python core (Apache 2.0, preserved)
 ├── tools/clawless-probe.mjs        # gateway connectivity validator
-├── desktop/                        # NEW: Electron app (AGPL-3.0)
+├── desktop/                        # NEW: Electron app
 │   ├── src/main/                   # Electron main process
 │   │   ├── index.ts                # window mgmt, lifecycle
 │   │   ├── engine-runner.ts        # spawn/manage Python sidecar
@@ -68,7 +68,7 @@ TradingAgentsLab/
 ├── backlog.md
 ├── Handover.md
 ├── CLAUDE.md                       # orchestration rules (pending template)
-└── (LICENSE, LICENSE-APACHE, NOTICE, CLA.md, CONTRIBUTING.md, README.md)
+└── (LICENSE, NOTICE, CONTRIBUTING.md, README.md)
 ```
 
 ## 4. Process / IPC topology

@@ -28,7 +28,7 @@ cd TradingAgentsLab
 
 The repo has two main remotes:
 
-- `origin`, `https://github.com/RBJGlobal/TradingAgentsLab.git` (this fork, AGPL-3.0)
+- `origin`, `https://github.com/RBJGlobal/TradingAgentsLab.git` (this fork, Apache 2.0)
 - `upstream`, `https://github.com/TauricResearch/TradingAgents.git` (Apache 2.0 source)
 
 You only need `origin` to run the app.

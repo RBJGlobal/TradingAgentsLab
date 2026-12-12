@@ -5,31 +5,21 @@ This product is a derivative work based on TradingAgents:
   TradingAgents
   Copyright 2024-2026 Tauric Research
   https://github.com/TauricResearch/TradingAgents
-  Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE)
+  Licensed under the Apache License, Version 2.0
 
 ================================================================================
 
 LICENSING SUMMARY
 ================================================================================
 
-The original TradingAgents source code remains licensed under the Apache
+TradingAgentsLab is free and open-source software licensed under the Apache
 License, Version 2.0. A copy of that license is included in this repository
-as LICENSE-APACHE.
+as LICENSE. This covers both the code authored by RBJ Global LLC (including
+but not limited to the desktop UI, the engine, and integrations) and the
+bundled TradingAgents source, which upstream also licenses under Apache 2.0.
 
-All NEW code, modifications, and additions contributed to TradingAgentsLab
-(including but not limited to the desktop UI, integrations, and enhancements
-authored by RBJ Global LLC or contributors) are licensed under the GNU
-Affero General Public License, Version 3.0 (AGPL-3.0). A copy of that license
-is included in this repository as LICENSE.
-
-When the project is distributed as a combined work, the AGPL-3.0 terms apply
-to the work as a whole. The Apache 2.0 portions remain individually
-identifiable and continue to be governed by their original Apache 2.0 grant
-in addition to the AGPL-3.0 terms of the combined work.
-
-The Apache License 2.0 is compatible with the GNU Affero General Public
-License, Version 3.0 (per Apache Software Foundation guidance and Free
-Software Foundation guidance), permitting this combination.
+Other third-party components retain their own licenses (see THIRD-PARTY
+DEPENDENCIES below).
 
 ================================================================================
 
@@ -62,8 +52,7 @@ its own copyright and license. Inclusion does not transfer ownership.
   OpenAI OAuth (Codex / ChatGPT subscription) login flow: PKCE state,
   the localhost callback listener on port 1455, browser-callback +
   manual-paste fallback, and access/refresh token exchange. The MIT
-  license permits this combination with the AGPL-3.0 portions of
-  TradingAgentsLab.
+  license is compatible with the Apache License 2.0.
 
 ================================================================================
 
