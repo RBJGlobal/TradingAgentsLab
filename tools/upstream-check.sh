@@ -48,7 +48,7 @@ OUR_HEAD="$(git rev-parse --short main)"
 BEHIND_COUNT="$(git rev-list main..upstream/main --count)"
 
 # Commits on our main that are NOT in upstream — "ahead" includes all our
-# AGPL additions (desktop/, engine/, etc.). Informational only.
+# own additions (desktop/, engine/, etc.). Informational only.
 AHEAD_COUNT="$(git rev-list upstream/main..main --count)"
 
 # Commits past the latest tag that are on upstream/main (unreleased work).

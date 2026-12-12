@@ -2,8 +2,7 @@
 
 > **A free, open-source desktop lab for studying multi-agent LLM analysis of stocks and cryptocurrencies. Bring-your-own-key. Zero data collection.**
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Upstream: Apache 2.0](https://img.shields.io/badge/Upstream-Apache%202.0-green.svg)](LICENSE-APACHE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Status: Active Development](https://img.shields.io/badge/Status-Active%20Development-orange.svg)](backlog.md)
 [![Version: 0.1.0](https://img.shields.io/badge/version-0.1.0-blue.svg)](#whats-new-in-v010)
 [![No Tracking](https://img.shields.io/badge/Tracking-Zero-brightgreen.svg)](#privacy--zero-data-collection)
@@ -70,7 +69,7 @@ The project also serves as a practical case study for **[Clawdemy.org](https://c
 - ⌨️ **Native desktop app.** Electron + React + TypeScript on the front, FastAPI + Python sidecar on the back. Cmd+N (new analysis), Cmd+. (stop), Cmd+, (settings), Cmd+1/2/3 (navigate). Real macOS / Windows / Linux app menu.
 - 📰 **News integration.** Per-session headline pull from yfinance or Alpaca news (with crypto fallback chain), surfaced in a linked News card and included in transcript export.
 - 🪙 **Cost-aware by design.** Token usage and estimated USD cost shown per session for API-key paths. ChatGPT OAuth sessions route through your subscription, no per-token billing, $0 in the ledger.
-- 🔓 **Open source under AGPL-3.0.** Free forever. Modify it, study it, self-host it, fork it for personal use. The open-source app has no subscription, no paywall, and no feature gates. [Trading Agents Lab Pro](https://github.com/RBJGlobal/TradingAgentsLab-Pro) is a separate companion app, also free and open source, that wires the same interface to the full upstream research pipeline.
+- 🔓 **Open source under Apache 2.0.** Free forever. Use it, study it, modify it, self-host it, fork it. The open-source app has no subscription, no paywall, and no feature gates. [Trading Agents Lab Pro](https://github.com/RBJGlobal/TradingAgentsLab-Pro) is a separate companion app, also free and open source, that wires the same interface to the full upstream research pipeline.
 
 ## How it works
 
@@ -284,9 +283,9 @@ Full design and rationale: [`docs/architecture.md`](docs/architecture.md). Engin
 
 ```
 TradingAgentsLab/
-├── desktop/             Electron + React desktop app (AGPL-3.0)
-├── engine/              Python FastAPI sidecar wrapping the agent core (AGPL-3.0)
-├── tradingagents/       Upstream multi-agent core (Apache 2.0, vendored)
+├── desktop/             Electron + React desktop app
+├── engine/              Python FastAPI sidecar wrapping the agent core
+├── tradingagents/       Upstream multi-agent core (vendored, unmodified)
 ├── tools/               Probes, smoke scripts, dev utilities
 ├── docs/                Architecture, API contract, knowledge base
 ├── data/                Local SQLite session + watchlist storage (gitignored)
@@ -318,26 +317,13 @@ Phase status lives in [`backlog.md`](backlog.md). High-level:
 
 ## License
 
-Trading Agents Lab uses a **dual-license** structure:
+Trading Agents Lab is licensed under the **Apache License, Version 2.0**. See [`LICENSE`](LICENSE).
 
-| Code | License | File |
-|---|---|---|
-| All new code in this repo (`desktop/`, `engine/`, `tools/`, `docs/`, etc.) | GNU Affero General Public License v3.0 | [`LICENSE`](LICENSE) |
-| Upstream `tradingagents/` core (vendored, unmodified) | Apache License 2.0 | [`LICENSE-APACHE`](LICENSE-APACHE) |
-
-The combined work is distributed under **AGPL-3.0**. The Apache 2.0 portions remain individually identifiable. See [`NOTICE`](NOTICE) for full attribution.
-
-**What this means in practice:**
-
-- ✅ Free to use, study, and modify for personal, academic, and internal commercial use
-- ✅ Free to self-host
-- ⚠️ If you offer this software as a network service (SaaS), you must publish your modifications under AGPL-3.0
-- ⚠️ If you distribute a modified version, you must publish your modifications under AGPL-3.0
-- 💼 Commercial licenses without the AGPL-3.0 copyleft requirement may be available, contact the maintainer.
+The bundled upstream `tradingagents/` core (by Tauric Research, vendored unmodified) is also Apache 2.0. See [`NOTICE`](NOTICE) for attribution.
 
 ## Contributing
 
-Contributions are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and sign the [`CLA`](CLA.md) before opening a pull request. Bug reports and feature requests via [GitHub Issues](https://github.com/RBJGlobal/TradingAgentsLab/issues).
+Contributions are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request. Contributions are accepted under the Apache License 2.0. Bug reports and feature requests via [GitHub Issues](https://github.com/RBJGlobal/TradingAgentsLab/issues).
 
 ## Disclaimer
 

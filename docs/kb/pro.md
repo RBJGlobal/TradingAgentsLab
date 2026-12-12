@@ -10,7 +10,7 @@ order: 60
 
 ---
 
-Trading Agents Lab Pro is a separate desktop app from the same maker. Like this one, it is **free and open source** under AGPL-3.0, with no subscriptions, no paywalls and no telemetry. Its source is at [github.com/RBJGlobal/TradingAgentsLab-Pro](https://github.com/RBJGlobal/TradingAgentsLab-Pro), and a signed macOS download is on the [download page](https://tradingagentslab.ai/download/).
+Trading Agents Lab Pro is a separate desktop app from the same maker. Like this one, it is **free and open source** under Apache 2.0, with no subscriptions, no paywalls and no telemetry. Its source is at [github.com/RBJGlobal/TradingAgentsLab-Pro](https://github.com/RBJGlobal/TradingAgentsLab-Pro), and a signed macOS download is on the [download page](https://tradingagentslab.ai/download/).
 
 Pro keeps the interface you know from the Lite app and adds a **Full analysis** mode that runs the complete upstream TradingAgents research graph:
 
