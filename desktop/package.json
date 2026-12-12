@@ -1,7 +1,7 @@
 {
   "name": "tradingagentslab-desktop",
   "productName": "Trading Agents Lab",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "private": true,
   "license": "Apache-2.0",
   "description": "Trading Agents Lab desktop — standalone trading companion for Clawless",
