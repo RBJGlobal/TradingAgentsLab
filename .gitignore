@@ -270,3 +270,4 @@ desktop/playwright/.cache/
 /docs/distribution-plan.md
 /docs/engine-freeze-spike-notes.md
 /docs/desktop-distribution-playbook.md
+.playwright-mcp/
