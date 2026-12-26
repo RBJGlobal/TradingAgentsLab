@@ -13,9 +13,7 @@ vi.mock('../../src/lib/engine-client', async (orig) => {
   return { ...actual, listCodexModels: (...a: unknown[]) => listCodexModels(...a) };
 });
 vi.mock('../../src/lib/oauth', () => ({
-  getOpenAICredentialsForRequest: vi.fn(async () => ({
-    access: 'tok', refresh: 'r', expires: 9_999_999_999_999, accountId: 'acct-1',
-  })),
+  prepareOpenAIOAuth: vi.fn(async () => true),
 }));
 
 import { ENGINE_RETRY_DELAYS_MS, useCodexModels } from '../../src/lib/codex-models';

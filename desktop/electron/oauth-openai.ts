@@ -148,12 +148,18 @@ function persist(credentials: StoredOAuthCredentials): void {
   setSecret(OPENAI_OAUTH_SECRET_KEY, JSON.stringify(credentials));
 }
 
-/** Map predictable failure modes to user-actionable messages. */
-function friendlyError(err: unknown): string {
+/**
+ * Map a sign-in or refresh failure to a fixed message for the renderer.
+ * The library's own error text can quote the token endpoint's response
+ * body, which may hold tokens, so it never leaves the main process: known
+ * cases get their own message, anything else a generic one with at most
+ * the HTTP status code.
+ */
+export function friendlyError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  if (/EADDRINUSE|address already in use|1455/i.test(raw)) {
+  if (/EADDRINUSE|address already in use/i.test(raw)) {
     return (
-      'Port 1455 is in use — close any other OpenAI-account login windows ' +
+      'Port 1455 is in use. Close any other OpenAI-account login windows ' +
       'and try again.'
     );
   }
@@ -163,10 +169,13 @@ function friendlyError(err: unknown): string {
   if (/ENOTFOUND|ECONNREFUSED|EAI_AGAIN/i.test(raw)) {
     return 'Network error reaching OpenAI. Check your internet connection.';
   }
-  if (/cancel/i.test(raw)) {
+  if (/^Login cancelled|^Cancel/i.test(raw)) {
     return 'Login cancelled.';
   }
-  return raw;
+  const status = /\((\d{3})\)/.exec(raw)?.[1];
+  return status
+    ? `OpenAI sign-in failed (HTTP ${status}). Please try again.`
+    : 'OpenAI sign-in failed. Please try again.';
 }
 
 /**
@@ -356,6 +365,17 @@ export class OpenAIOAuthService {
       }
     })();
     return refreshInFlight;
+  }
+
+  /**
+   * What the engine gets: the current access token, its expiry and the
+   * account id. Never the refresh token, which stays in this process.
+   */
+  engineCredentials(): { access: string; expires: number; account_id: string } | null {
+    if (!isEncryptionAvailable()) return null;
+    const stored = loadStored();
+    if (!stored?.access) return null;
+    return { access: stored.access, expires: stored.expires, account_id: stored.accountId ?? '' };
   }
 
   /** Renderer reports that a run failed with an auth error. */

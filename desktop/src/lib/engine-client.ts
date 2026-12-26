@@ -23,14 +23,14 @@ export type LLMProvider =
  * the engine's snake_case style consistent.
  */
 export type ProviderAuth =
+  /** A key typed in Settings and not yet saved (the "Test" button). Saved
+   * keys are never read by this page: use `stored`. */
   | { type: 'api_key'; api_key: string }
-  | {
-      type: 'oauth';
-      access: string;
-      refresh: string;
-      expires: number;
-      account_id?: string;
-    }
+  /** A credential the app has saved. The main process hands it to the
+   * engine; the engine uses it only with the provider's own host. `kind:
+   * 'oauth'` is the ChatGPT sign-in (OpenAI only); call
+   * `prepareOpenAIOAuth()` first so the engine has a fresh token. */
+  | { type: 'stored'; kind?: 'api_key' | 'oauth' }
   | {
       /** Local OpenAI-compatible runtime (Ollama, LM Studio, llama.cpp).
        * The `base_url` is what the OpenAI SDK accepts as `base_url=` —
@@ -270,8 +270,15 @@ export const LOCAL_MODEL_SECRET_KEY = 'local:model';
  * never accidentally execute a trade through this path. */
 export interface DataConfig {
   provider: 'alpaca';
-  key_id: string;
-  secret: string;
+  /** Use the Alpaca keys saved in the app (handed to the engine by the
+   * main process). */
+  stored: true;
+}
+
+/** The cost-guard auth kind a provider config will run as. */
+export function authKindOf(auth: ProviderAuth): 'api_key' | 'oauth' | 'local' {
+  if (auth.type === 'stored') return auth.kind ?? 'api_key';
+  return auth.type;
 }
 
 export interface AnalyzeRequest {
@@ -289,7 +296,7 @@ export interface AnalyzeRequest {
   /** Webhook configs to fire after session.complete (Phase 8a). Engine
    * is stateless about webhooks; renderer sends the full list each
    * stream. Empty / undefined = no webhooks fire. */
-  webhooks?: import('./webhooks').WebhookConfig[];
+  webhooks?: 'stored';
   /** Telegram chat_ids per webhook id, since chat_id isn't part of the
    * Bot API URL. {webhook_id: chat_id}. */
   telegram_chat_ids?: Record<string, string>;
@@ -700,10 +707,10 @@ const ALPACA_TEST_TIMEOUT_MS = 12000;
  * item from data.alpaca.markets). No cost; the free Basic tier allows it.
  * Never throws: a failure to reach the engine or Alpaca is "unreachable".
  */
-export async function testAlpacaConnection(args: {
-  keyId: string;
-  secret: string;
-}): Promise<AlpacaTestResult> {
+/** Check Alpaca keys: the saved ones (`{stored: true}`) or a pair just typed. */
+export async function testAlpacaConnection(
+  args: { stored: true } | { keyId: string; secret: string },
+): Promise<AlpacaTestResult> {
   const unreachable = (detail: string): AlpacaTestResult => ({
     ok: false,
     status: 'unreachable',
@@ -720,7 +727,9 @@ export async function testAlpacaConnection(args: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ key_id: args.keyId, secret: args.secret }),
+        body: JSON.stringify(
+          'stored' in args ? { stored: true } : { key_id: args.keyId, secret: args.secret },
+        ),
         signal: controller.signal,
       });
       if (!res.ok) return unreachable(`The engine returned ${res.status} for the key check.`);
@@ -757,9 +766,10 @@ const LLM_TEST_TIMEOUT_MS = 15000;
  * so this endpoint is API-key only. The OAuth row has its own status
  * indicator wired through `getOpenAIOAuthStatus()`.
  */
+/** Test a provider with its saved key (no `apiKey`) or a key just typed. */
 export async function testLLMConnection(args: {
   provider: Exclude<LLMProvider, 'local'>;
-  apiKey: string;
+  apiKey?: string;
   model?: string;
 }): Promise<LLMTestResult> {
   const { port, token } = await handshake();
@@ -775,7 +785,7 @@ export async function testLLMConnection(args: {
       body: JSON.stringify({
         provider_config: {
           provider: args.provider,
-          auth: { type: 'api_key', api_key: args.apiKey },
+          auth: args.apiKey ? { type: 'api_key', api_key: args.apiKey } : { type: 'stored' },
           model: args.model,
           max_tokens: 1,
         },

@@ -18,9 +18,13 @@ vi.mock('../../src/lib/cost-guard', async (orig) => ({
   ...(await orig<typeof import('../../src/lib/cost-guard')>()),
   reserveCostGuard: (...a: unknown[]) => { order.push('reserve'); return reserveCostGuard(...a); },
 }));
+const SAVED = new Set(['llm:openrouter', 'llm:anthropic']);
 vi.mock('../../src/lib/secrets', () => ({
-  getSecret: async (name: string) =>
-    name === 'llm:openrouter' ? 'sk-or-test' : name === 'llm:anthropic' ? 'sk-ant-test' : null,
+  hasSecret: async (name: string) => SAVED.has(name),
+  hasSecrets: async (names: string[]) => names.every((n) => SAVED.has(n)),
+  getSecret: async () => {
+    throw new Error('the renderer must not read a saved key');
+  },
 }));
 vi.mock('../../src/lib/webhooks', () => ({ loadWebhooks: async () => [] }));
 

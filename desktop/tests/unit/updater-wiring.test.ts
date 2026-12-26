@@ -29,7 +29,12 @@ const app = { isPackaged: true, getVersion: () => '1.1.6', getPath: () => '/fake
 vi.mock('electron', () => ({
   app,
   dialog: { showMessageBox: vi.fn(() => Promise.resolve({ response: 0 })) },
-  ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => handlers.set(ch, fn) },
+  // Called as the app's own page; the sender guard itself is covered in security.test.ts.
+  ipcMain: {
+    handle: (ch: string, fn: (...a: unknown[]) => unknown) =>
+      handlers.set(ch, (...a: unknown[]) => fn({ senderFrame: { url: 'app://trusted', parent: null } }, ...a)),
+    on: () => undefined,
+  },
   BrowserWindow: class {},
 }));
 vi.mock('electron-updater', () => ({ default: { autoUpdater: fakeUpdater } }));
@@ -46,6 +51,7 @@ const win = {
 
 async function register() {
   vi.resetModules();
+  (await import('../../electron/guarded-ipc')).setTrustedUrlCheck((u) => u === 'app://trusted');
   const mod = await import('../../electron/updater');
   mod.registerUpdater(() => win as never);
   return mod;

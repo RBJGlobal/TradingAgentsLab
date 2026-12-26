@@ -7,8 +7,9 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import type { AlpacaTestResult } from '../../src/lib/engine-client';
 import type { SecretListing } from '../../src/lib/secrets';
 
+type AlpacaArgs = { stored: true } | { keyId: string; secret: string };
 const getSecret = vi.fn<(key: string) => Promise<string | null>>();
-const testAlpacaConnection = vi.fn<(args: { keyId: string; secret: string }) => Promise<AlpacaTestResult>>();
+const testAlpacaConnection = vi.fn<(args: AlpacaArgs) => Promise<AlpacaTestResult>>();
 
 vi.mock('../../src/lib/secrets', async (orig) => ({
   ...(await orig<typeof import('../../src/lib/secrets')>()),
@@ -16,7 +17,7 @@ vi.mock('../../src/lib/secrets', async (orig) => ({
 }));
 vi.mock('../../src/lib/engine-client', async (orig) => ({
   ...(await orig<typeof import('../../src/lib/engine-client')>()),
-  testAlpacaConnection: (args: { keyId: string; secret: string }) => testAlpacaConnection(args),
+  testAlpacaConnection: (args: AlpacaArgs) => testAlpacaConnection(args),
 }));
 
 const { AlpacaRows } = await import('../../src/pages/Settings');
@@ -102,11 +103,11 @@ describe('AlpacaRows', () => {
     expect(pillText()).toBe('Needs Secret');
   });
 
-  it('says Not checked when a saved key cannot be read', async () => {
-    getSecret.mockResolvedValue(null);
+  it('asks the engine to check the saved keys and never reads them', async () => {
+    testAlpacaConnection.mockResolvedValueOnce({ ok: true, status: 'connected' } as AlpacaTestResult);
     render(<AlpacaRows listingByKey={listings('t1', 't1')} disabled={false} onChange={() => {}} />);
     await act(async () => {});
-    expect(testAlpacaConnection).not.toHaveBeenCalled();
-    expect(pillText()).toBe('Not checked');
+    expect(testAlpacaConnection).toHaveBeenCalledWith({ stored: true });
+    expect(getSecret).not.toHaveBeenCalled();
   });
 });

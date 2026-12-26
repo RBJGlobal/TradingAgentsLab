@@ -48,7 +48,18 @@ export interface SecretListing {
 export interface SecretEntry {
   hint: string;
   updatedAt: string;
-  cipher: string;
+}
+
+/** A webhook receiver as the renderer sees it: no URL, no secret. */
+export interface WebhookForRenderer {
+  id: string;
+  name: string;
+  kind: string;
+  url: string;
+  url_hint: string;
+  has_secret: boolean;
+  telegram_chat_id?: string;
+  filter: unknown;
 }
 
 export interface CorruptionRecovery {
@@ -102,17 +113,8 @@ export interface OAuthStatus {
 export interface OAuthProgressEvent { message: string }
 export interface OAuthPromptEvent { message: string; placeholder?: string }
 
-export interface OAuthCredentialsBridge {
-  access: string;
-  refresh: string;
-  expires: number;
-  email?: string;
-  /** Required for Codex backend's `chatgpt-account-id` header. */
-  accountId?: string;
-}
 
 contextBridge.exposeInMainWorld('tradingAgentsLab', {
-  version: '1.0.0',
   platform: process.platform,
   getEngineHandshake: (): Promise<EngineHandshake> =>
     ipcRenderer.invoke('engine:get-handshake'),
@@ -156,6 +158,9 @@ contextBridge.exposeInMainWorld('tradingAgentsLab', {
     list: (): Promise<SecretListing[]> => ipcRenderer.invoke('secrets:list'),
     delete: (key: string): Promise<boolean> =>
       ipcRenderer.invoke('secrets:delete', key),
+    listWebhooks: (): Promise<WebhookForRenderer[]> => ipcRenderer.invoke('webhooks:list'),
+    saveWebhooks: (configs: unknown[]): Promise<WebhookForRenderer[]> =>
+      ipcRenderer.invoke('webhooks:save', configs),
     // Fired by main when the secrets file was unreadable at read time and
     // got backed-up-and-replaced with an empty store. Caller renders a
     // banner above Settings so the recovery isn't silent. Returns an
@@ -180,8 +185,8 @@ contextBridge.exposeInMainWorld('tradingAgentsLab', {
       ipcRenderer.invoke('oauth:openai:mark-expired'),
     openaiPromptResponse: (value: string): void =>
       ipcRenderer.send('oauth:openai:prompt-response', value),
-    openaiCredentials: (): Promise<OAuthCredentialsBridge | null> =>
-      ipcRenderer.invoke('oauth:openai:credentials'),
+    openaiPrepare: (): Promise<{ connected: boolean }> =>
+      ipcRenderer.invoke('oauth:openai:prepare'),
     onProgress: (handler: (event: OAuthProgressEvent) => void): (() => void) => {
       const wrapped = (_evt: Electron.IpcRendererEvent, event: OAuthProgressEvent) =>
         handler(event);

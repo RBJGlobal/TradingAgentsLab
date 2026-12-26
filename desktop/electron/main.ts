@@ -1,14 +1,25 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
   onEngineExit,
+  pushEngineSecrets,
+  restartEngine,
+  setEngineSecretsSource,
   startEngine,
   stopEngine,
   type EngineHandshake,
 } from './engine-runner';
+import {
+  affectsEngine,
+  buildEngineSecrets,
+  RENDERER_READABLE_SECRETS,
+} from './engine-secrets';
+import { listWebhooksForRenderer, mergeWebhooksFromRenderer } from './webhook-store';
+import { withTranscriptCsp } from './transcript-csp';
+import { getDevServerUrl } from './dev-mode';
 import { registerAppMenu } from './menu';
 import { OpenAIOAuthService } from './oauth-openai';
 import {
@@ -26,6 +37,23 @@ import { loadWindowState, saveWindowState } from './window-state';
 import { waitForPreload } from './preload-ready';
 import { CONSENT_VERSION, getAcceptedVersion, recordConsent } from './consent';
 import { registerUpdater } from './updater';
+import { ipc, setTrustedUrlCheck } from './guarded-ipc';
+import { guardNavigation, guardPermissions, makeTrustedUrlCheck } from './security';
+import { debugSwitchIn } from './debug-switches';
+import { isPackagedApp } from './release-build';
+
+// Before anything else: a packaged build never runs with a debugging switch
+// (see debug-switches.ts).
+if (isPackagedApp() && debugSwitchIn(process.argv, (n) => app.commandLine.hasSwitch(n))) {
+  app.exit(1);
+  process.exit(1);
+}
+
+// A packaged app always verifies TLS certificates in its own requests
+// (updates, ChatGPT sign-in), whatever the environment says.
+if (isPackagedApp()) {
+  delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -38,8 +66,16 @@ process.env.APP_ROOT = path.join(__dirname, '..');
 // user-facing display surface is three words.
 app.setName('Trading Agents Lab');
 
-const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL'];
+const VITE_DEV_SERVER_URL = getDevServerUrl();
 const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
+
+// The app's own page: the only URL the window may show and the only sender
+// main answers over IPC (security.ts).
+const isTrustedUrl = makeTrustedUrlCheck({
+  devServerUrl: VITE_DEV_SERVER_URL,
+  rendererIndexPath: path.join(RENDERER_DIST, 'index.html'),
+});
+setTrustedUrlCheck(isTrustedUrl);
 
 // App icon resolution.
 // - macOS dock + production .app bundle prefer `build/icon.icns` (multi-
@@ -77,8 +113,16 @@ async function createWindow() {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      navigateOnDragDrop: false,
+      webviewTag: false,
     },
   });
+
+  // The window never leaves the app's page (links, dropped URLs or files,
+  // redirects, sub-frames); see security.ts.
+  guardNavigation(win.webContents, isTrustedUrl);
 
   // Persist bounds on close so the next launch restores them. Pulling the
   // bounds inside the event handler (not from a stale snapshot) avoids
@@ -117,26 +161,26 @@ async function createWindow() {
   }
 }
 
-ipcMain.handle('engine:get-handshake', async (): Promise<EngineHandshake> => {
+ipc.handle('engine:get-handshake', async (): Promise<EngineHandshake> => {
   return startEngine();
 });
 
 // First-launch consent gate (Phase 7c.3). The renderer asks for the accepted
 // vs required version on mount and blocks the UI until they match.
-ipcMain.handle('consent:get', () => ({
+ipc.handle('consent:get', () => ({
   acceptedVersion: getAcceptedVersion(),
   requiredVersion: CONSENT_VERSION,
 }));
-ipcMain.handle('consent:accept', () => {
+ipc.handle('consent:accept', () => {
   recordConsent();
   return true;
 });
 // Decline = the user does not agree to the educational-use terms, so we quit.
-ipcMain.handle('consent:decline', () => {
+ipc.handle('consent:decline', () => {
   app.quit();
 });
 
-ipcMain.handle('secrets:availability', () => ({
+ipc.handle('secrets:availability', () => ({
   available: isEncryptionAvailable(),
   filePath: secretsFileLocation(),
   // null in the common case; populated if a corrupt secrets.json was
@@ -146,29 +190,88 @@ ipcMain.handle('secrets:availability', () => ({
   corruptionRecovery: getCorruptionRecovery(),
 }));
 
-ipcMain.handle(
-  'secrets:set',
-  (_evt, key: string, value: string) => setSecret(key, value),
-);
+// ---- Saved credentials ----------------------------------------------------
+//
+// The renderer can save and delete credentials but cannot read them back:
+// secrets:get answers only for the few non-secret settings in
+// RENDERER_READABLE_SECRETS. The engine gets the values from main over its
+// stdin (engine-runner.ts), and renderer requests name a saved credential
+// instead of carrying it. The `oauth:` names are managed only by the
+// sign-in service below. `webhooks:configs` is edited through webhooks:*.
 
-ipcMain.handle('secrets:get', (_evt, key: string) => {
-  // OAuth tokens have a dedicated bridge (`oauth:openai:credentials`) that
-  // refreshes-on-stale and never returns the raw blob to the renderer.
-  // Block the `oauth:` prefix here so the renderer cannot accidentally
-  // (or maliciously) read the token JSON via the generic secrets channel.
-  if (typeof key === 'string' && key.startsWith('oauth:')) return null;
+/** No credential or setting comes close; the cap keeps the engine push
+ * (engine-runner.ts MAX_PUSH_BYTES) far below its limit. */
+const MAX_SECRET_CHARS = 16 * 1024;
+
+function isWritableSecretName(key: unknown): key is string {
+  return (
+    typeof key === 'string' &&
+    key.length > 0 &&
+    key.length <= 128 &&
+    !key.startsWith('oauth:') &&
+    key !== 'webhooks:configs'
+  );
+}
+
+// Read when a push is built (engine start, respawn, and after any change),
+// so ensureOAuthService() below is initialized by then.
+setEngineSecretsSource(() => buildEngineSecrets(ensureOAuthService().engineCredentials()));
+
+/** Push to the engine after a change. The value is already saved, so a
+ * failed push is not an error for the caller; instead the engine is
+ * restarted, and the new one starts from the saved values, so a deleted
+ * credential never stays in a running engine. */
+async function syncEngine(key: string): Promise<void> {
+  if (!affectsEngine(key)) return;
+  try {
+    await pushEngineSecrets();
+  } catch (err) {
+    console.error('[engine] could not send saved settings; restarting the engine:', (err as Error).message);
+    restartEngine();
+  }
+}
+
+ipc.handle('secrets:set', async (_evt, key: unknown, value: unknown) => {
+  if (!isWritableSecretName(key)) throw new Error('This setting cannot be saved here.');
+  if (typeof value !== 'string' || !value) throw new Error('secret value required');
+  if (value.length > MAX_SECRET_CHARS) throw new Error('This value is too long to save.');
+  const entry = setSecret(key, value);
+  await syncEngine(key);
+  return { hint: entry.hint, updatedAt: entry.updatedAt };
+});
+
+ipc.handle('secrets:get', (_evt, key: unknown) => {
+  if (typeof key !== 'string' || !RENDERER_READABLE_SECRETS.has(key)) return null;
   return getSecret(key);
 });
 
-ipcMain.handle('secrets:list', () => listSecrets());
+ipc.handle('secrets:list', () => listSecrets());
 
-ipcMain.handle('secrets:delete', (_evt, key: string) => deleteSecret(key));
+ipc.handle('secrets:delete', async (_evt, key: unknown) => {
+  if (!isWritableSecretName(key)) return false;
+  const removed = deleteSecret(key);
+  if (removed) await syncEngine(key);
+  return removed;
+});
+
+// Webhooks: the renderer edits names, kinds, filters and chat ids, and sees
+// only a short hint of each URL. A blank URL or secret on an existing
+// receiver keeps the saved one (see webhook-store.ts).
+ipc.handle('webhooks:list', () => listWebhooksForRenderer(getSecret('webhooks:configs')));
+
+ipc.handle('webhooks:save', async (_evt, configs: unknown) => {
+  const merged = mergeWebhooksFromRenderer(getSecret('webhooks:configs'), configs);
+  if (merged.length === 0) deleteSecret('webhooks:configs');
+  else setSecret('webhooks:configs', JSON.stringify(merged));
+  await syncEngine('webhooks:configs');
+  return listWebhooksForRenderer(getSecret('webhooks:configs'));
+});
 
 // ---- OAuth (OpenAI Codex / ChatGPT subscription) -------------------------
 //
-// Renderer never sees the access/refresh tokens — they're decrypted in main
-// and attached as a Bearer header by `engine-client.ts` only at WS-frame
-// build time. The renderer only sees status (connected/email/expires).
+// The renderer never sees the access or refresh token. Main keeps both and
+// pushes only the access token to the engine (engine-secrets.ts); the
+// renderer sees status (connected, email, expiry).
 
 let openaiOAuth: OpenAIOAuthService | null = null;
 
@@ -190,20 +293,40 @@ function ensureOAuthService(): OpenAIOAuthService {
   return openaiOAuth;
 }
 
-ipcMain.handle('oauth:openai:start', () => ensureOAuthService().startLogin());
-ipcMain.handle('oauth:openai:status', () => ensureOAuthService().getStatus());
-ipcMain.handle('oauth:openai:disconnect', () =>
-  ensureOAuthService().disconnect(),
-);
-ipcMain.handle('oauth:openai:mark-expired', () =>
+ipc.handle('oauth:openai:start', async () => {
+  const result = await ensureOAuthService().startLogin();
+  await syncEngine('oauth:openai');
+  return result;
+});
+ipc.handle('oauth:openai:status', () => ensureOAuthService().getStatus());
+ipc.handle('oauth:openai:disconnect', async () => {
+  const removed = ensureOAuthService().disconnect();
+  await syncEngine('oauth:openai');
+  return removed;
+});
+ipc.handle('oauth:openai:mark-expired', () =>
   ensureOAuthService().markReauthRequired(),
 );
-ipcMain.on('oauth:openai:prompt-response', (_evt, value: string) => {
+ipc.on('oauth:openai:prompt-response', (_evt, value: string) => {
   ensureOAuthService().handlePromptResponse(value);
 });
-// Used by `engine-client.ts` to fetch fresh credentials right before
-// building the WS start frame. Returns the credentials object (or null).
-ipcMain.handle('app:check-upstream', async (): Promise<UpstreamCheckResult> => {
+// Developer tool: compare the source checkout with the upstream project.
+// A packaged app has no checkout, so it answers without running git.
+ipc.handle('app:check-upstream', async (): Promise<UpstreamCheckResult> => {
+  if (isPackagedApp()) {
+    return {
+      status: 'error',
+      latestTag: '',
+      upstreamHead: '',
+      ourHead: '',
+      behindCount: 0,
+      aheadCount: 0,
+      behindCommits: [],
+      checkedAt: new Date().toISOString(),
+      error: 'Available in development builds only.',
+      compareUrl: '',
+    };
+  }
   return checkUpstream();
 });
 
@@ -214,7 +337,7 @@ ipcMain.handle('app:check-upstream', async (): Promise<UpstreamCheckResult> => {
 // react-markdown); main only persists it under userData/transcripts and
 // opens it in the default browser. Files are kept, not temp: users can
 // bookmark, print, or share a past analysis without re-running it.
-ipcMain.handle(
+ipc.handle(
   'transcript:open-html',
   async (_evt, html: string, baseName: string): Promise<string> => {
     if (typeof html !== 'string' || html.trim().length === 0) {
@@ -237,7 +360,7 @@ ipcMain.handle(
     // distinct while sorting chronologically in the folder.
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const file = path.join(dir, `${safe}-${stamp}.html`);
-    await fs.promises.writeFile(file, html, 'utf8');
+    await fs.promises.writeFile(file, withTranscriptCsp(html), 'utf8');
     const openError = await shell.openPath(file);
     if (openError) throw new Error(openError);
     return file;
@@ -262,7 +385,7 @@ ipcMain.handle(
 // bin/python -m engine'` here, which also killed unrelated dev engines running
 // in other terminals.
 
-const IS_DEV = Boolean(process.env['VITE_DEV_SERVER_URL']);
+const IS_DEV = Boolean(VITE_DEV_SERVER_URL);
 
 async function confirmAction(action: 'shutdown' | 'restart'): Promise<boolean> {
   const w = win;
@@ -291,14 +414,14 @@ async function confirmAction(action: 'shutdown' | 'restart'): Promise<boolean> {
   return result.response === 1;
 }
 
-ipcMain.handle('app:shutdown', async (): Promise<void> => {
+ipc.handle('app:shutdown', async (): Promise<void> => {
   const ok = await confirmAction('shutdown');
   if (!ok) return;
   stopEngine();
   app.quit();
 });
 
-ipcMain.handle('app:restart', async (): Promise<void> => {
+ipc.handle('app:restart', async (): Promise<void> => {
   const ok = await confirmAction('restart');
   if (!ok) return;
   stopEngine();
@@ -324,11 +447,20 @@ ipcMain.handle('app:restart', async (): Promise<void> => {
   app.quit();
 });
 
-ipcMain.handle('oauth:openai:credentials', async () => {
-  return ensureOAuthService().refreshIfNeeded();
+// Called before every run, model list or Telegram refresh that uses the
+// ChatGPT sign-in: refresh the access token if it is near expiry, push it to
+// the engine, and answer only whether a sign-in exists. No token reaches the
+// renderer, and the refresh token never leaves this process.
+ipc.handle('oauth:openai:prepare', async (): Promise<{ connected: boolean }> => {
+  const creds = await ensureOAuthService().refreshIfNeeded();
+  if (!creds) return { connected: false };
+  await pushEngineSecrets();
+  return { connected: true };
 });
 
 app.whenReady().then(() => {
+  // Refuse every web permission except clipboard writes from the app's page.
+  guardPermissions(session.defaultSession, isTrustedUrl);
   // macOS: replace Electron's default dock icon with the Trading Agents
   // Lab mark. Only needed in dev mode (`npm run dev` runs vanilla
   // Electron via vite-plugin-electron, which doesn't carry the bundled

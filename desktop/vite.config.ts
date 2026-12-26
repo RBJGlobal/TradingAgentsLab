@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import electron from 'vite-plugin-electron/simple';
@@ -7,6 +8,26 @@ import electron from 'vite-plugin-electron/simple';
 // at build time. The footer/About previously hardcoded the version string and
 // shipped stale after a bump (founder caught it on the v1.1.0 OTA test).
 const pkgVersion = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version;
+
+// Release builds (npm run build:release, used by every packaging script) bake
+// TAL_RELEASE_BUILD=1 into the main process as a constant (electron/release-
+// build.ts) and leave a marker that the packaging step requires
+// (build/require-release-build.cjs). Plain `npm run build`, used for
+// development and the e2e tests, removes the marker.
+const releaseBuild = process.env.TAL_RELEASE_BUILD === '1';
+const RELEASE_MARKER = 'dist-electron/release-build.txt';
+const releaseMarker = {
+  name: 'tal-release-marker',
+  // The marker names the exact main.js it belongs to (its SHA-256).
+  writeBundle() {
+    if (releaseBuild) {
+      const hash = createHash('sha256').update(readFileSync('dist-electron/main.js')).digest('hex');
+      writeFileSync(RELEASE_MARKER, `release build ${pkgVersion} main.js ${hash}\n`);
+    } else {
+      rmSync(RELEASE_MARKER, { force: true });
+    }
+  },
+};
 
 export default defineConfig({
   define: {
@@ -17,6 +38,10 @@ export default defineConfig({
     electron({
       main: {
         entry: 'electron/main.ts',
+        vite: {
+          define: { __TAL_RELEASE_BUILD__: JSON.stringify(releaseBuild) },
+          plugins: [releaseMarker],
+        },
       },
       preload: {
         input: 'electron/preload.ts',

@@ -25,7 +25,7 @@ import {
   type ModelChoice,
   type ProviderConfig,
 } from './engine-client';
-import { getOpenAICredentialsForRequest } from './oauth';
+import { prepareOpenAIOAuth } from './oauth';
 import { ENGINE_RETRY_DELAYS_MS, useLiveModels, type LiveModelsSource } from './live-models';
 
 export { ENGINE_RETRY_DELAYS_MS };
@@ -40,18 +40,8 @@ function withRecommended(models: ModelChoice[]): ModelChoice[] {
 
 /** Build the same OAuth provider_config shape live runs send. */
 async function oauthProviderConfig(): Promise<ProviderConfig | null> {
-  const creds = await getOpenAICredentialsForRequest();
-  if (!creds) return null;
-  return {
-    provider: 'openai',
-    auth: {
-      type: 'oauth',
-      access: creds.access,
-      refresh: creds.refresh,
-      expires: creds.expires,
-      account_id: creds.accountId,
-    },
-  };
+  if (!(await prepareOpenAIOAuth())) return null;
+  return { provider: 'openai', auth: { type: 'stored', kind: 'oauth' } };
 }
 
 export interface CodexModelsState {

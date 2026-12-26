@@ -2,9 +2,15 @@
 # Full plan: docs/distribution-plan.md. Build locally (unsigned, host arch):
 #   npm run dist:dir      # fast --dir build for smoke-testing the package
 #   npm run dist:mac      # full dmg + zip (needs signing creds to be shippable)
+# A packaged app starts its engine only when the app carries a valid
+# Developer ID signature (electron/engine-integrity.ts), so an unsigned
+# package opens but runs no analysis.
 appId: ai.tradingagentslab.desktop
 productName: Trading Agents Lab
 copyright: Copyright 2026 RBJ Global LLC
+
+# Package only a release build of the main process (npm run build:release).
+beforePack: build/require-release-build.cjs
 
 directories:
   output: release
@@ -24,7 +30,7 @@ files:
 
 # The frozen Python engine (PyInstaller onedir from tools/build-engine.sh) lands
 # at Contents/Resources/engine/. engine-runner.ts spawns Resources/engine/tal-engine
-# when app.isPackaged. It lives OUTSIDE the asar (extraResources) so it is a real
+# in packaged builds, after checking the app's signature (engine-integrity.ts). It lives OUTSIDE the asar (extraResources) so it is a real
 # on-disk executable that can be spawned.
 extraResources:
   - from: ../dist/tal-engine
@@ -43,15 +49,28 @@ mac:
   minimumSystemVersion: "12.0"
   hardenedRuntime: true
   gatekeeperAssess: false
+  # App + Electron helpers: JIT only. The frozen engine's PyInstaller
+  # exceptions (library validation off, DYLD_* allowed) are applied to
+  # Contents/Resources/engine only, by the sign hook.
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  # !! 7c.5 NOTARIZATION GOTCHA !!
-  # electron-builder's default signing pass does NOT reliably deep-sign Mach-Os
-  # placed under extraResources (the frozen engine + its dylibs). The app gets
-  # signed but the engine binary is missed -> notarization REJECTS the build.
-  # When the Developer ID cert is available, add an afterSign hook that runs
-  # `codesign --force --options runtime --deep --sign <ID>` over
-  # Contents/Resources/engine BEFORE notarization. Until then we build unsigned.
+  sign: build/sign.cjs
+
+# Electron fuses, flipped in the binary at package time. A packaged app
+# cannot be run as plain Node, ignores NODE_OPTIONS and the --inspect
+# switches, and loads only its own asar, whose hash is checked against
+# Info.plist. (--remote-debugging-* are refused in main.ts.)
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  # Stays on: the window loads index.html from the asar over file://, which
+  # fails with this fuse off (measured: ERR_FILE_NOT_FOUND). Turning it off
+  # needs the page served from a custom protocol first.
+  grantFileProtocolExtraPrivileges: true
+  resetAdHocDarwinSignature: true
 
 dmg:
   title: ${productName} ${version}
