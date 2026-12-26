@@ -4,7 +4,17 @@ import path from 'node:path';
 /** Files the app writes in its own folder are for their owner only. */
 export const PRIVATE_FILE = { encoding: 'utf8', mode: 0o600 } as const;
 
-const OWN_FILES = ['consent.json', 'preferences.json', 'window-state.json', 'secrets.json'];
+const OWN_FILES = [
+  'consent.json',
+  'preferences.json',
+  'window-state.json',
+  'secrets.json',
+  // The history database, with the side files SQLite keeps next to it.
+  'sessions.db',
+  'sessions.db-wal',
+  'sessions.db-shm',
+  'sessions.db-journal',
+];
 
 /**
  * Close the app's folder, and the files older versions left open in it, to

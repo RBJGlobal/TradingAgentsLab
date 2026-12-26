@@ -34,7 +34,8 @@ describe('files in the app folder', () => {
   });
 
   it('left open by an older version are closed, with the folder', () => {
-    for (const n of ['consent.json', 'preferences.json', 'window-state.json']) fs.writeFileSync(path.join(h.dir, n), '{}');
+    for (const n of ['consent.json', 'preferences.json', 'window-state.json', 'sessions.db', 'sessions.db-wal'])
+      fs.writeFileSync(path.join(h.dir, n), '{}');
     expect(mode(path.join(h.dir, 'preferences.json'))).toBe(0o644);
     closeUserData(h.dir);
     expect(mode(h.dir)).toBe(0o700);
