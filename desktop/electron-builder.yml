@@ -13,6 +13,7 @@ copyright: Copyright 2026 RBJ Global LLC
 beforePack: build/require-release-build.cjs
 # The package holds the app and nothing else.
 afterPack: build/check-package.cjs
+afterAllArtifactBuild: build/notarize-dmg.cjs
 
 directories:
   output: release
@@ -25,6 +26,8 @@ files:
   - dist/**
   - dist-electron/**
   - package.json
+  # Everything the app uses is already in the two folders above.
+  - "!node_modules"
   # Runtime icon assets: main.ts resolves ICON_PNG_PATH = APP_ROOT/build/icon.png
   # (the BrowserWindow icon option reads it). Without this it isn't in the asar.
   - build/icon.png
@@ -80,6 +83,10 @@ electronFuses:
 
 dmg:
   title: ${productName} ${version}
+  sign: true
+  # The updater installs the zip. The DMG is stapled after the feed is
+  # computed, so the feed must not carry its hash.
+  writeUpdateInfo: false
 
 # Auto-update feed (electron-updater, wired in 7c.4). Publishing happens from CI
 # on a version tag; left here so the updater can read releases once they exist.
