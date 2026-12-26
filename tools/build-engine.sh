@@ -15,12 +15,12 @@ cd "$REPO_ROOT"
 PYI="engine/.venv/bin/pyinstaller"
 if [ ! -x "$PYI" ]; then
   echo "[build-engine] PyInstaller not found at $PYI" >&2
-  echo "[build-engine] install it: engine/.venv/bin/pip install pyinstaller" >&2
+  echo "[build-engine] install it: engine/.venv/bin/pip install --require-hashes --no-deps -r engine/requirements.lock" >&2
   exit 1
 fi
 
 # Local release builds freeze whatever is installed in engine/.venv (CI
-# installs engine/requirements.txt fresh). Refuse to freeze a venv older than
+# installs engine/requirements.lock fresh). Refuse to freeze a venv older than
 # the requirement floors: e.g. an anthropic SDK without `output_config` would
 # ship an engine whose reasoning-model requests fail. No network: this only
 # compares installed versions against engine/requirements.txt.
@@ -48,9 +48,14 @@ if bad:
     print("[build-engine] engine/.venv does not meet engine/requirements.txt:", file=sys.stderr)
     for b in bad:
         print(f"  {b}", file=sys.stderr)
-    print("[build-engine] fix: engine/.venv/bin/pip install -r engine/requirements.txt", file=sys.stderr)
+    print("[build-engine] fix: engine/.venv/bin/pip install --require-hashes --no-deps -r engine/requirements.lock", file=sys.stderr)
     sys.exit(1)
 PY
+
+# The installed set must be exactly the reviewed one: same packages, same
+# versions, nothing extra. The project's own editable install is not listed.
+echo "[build-engine] checking engine/.venv against engine/requirements.lock ..."
+engine/.venv/bin/python tools/check-engine-lock.py engine/requirements.lock
 
 echo "[build-engine] freezing engine (onedir) for $(uname -m) ..."
 "$PYI" engine/engine.spec --clean --noconfirm --distpath dist --workpath build/pyinstaller
