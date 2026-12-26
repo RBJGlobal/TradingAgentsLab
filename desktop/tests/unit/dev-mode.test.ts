@@ -86,6 +86,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 vi.mock('../../electron/engine-runner', () => ({
   onEngineExit: vi.fn(),
+  onSignatureFailure: vi.fn(),
   pushEngineSecrets: vi.fn(() => Promise.resolve()),
   restartEngine: vi.fn(),
   setEngineSecretsSource: vi.fn(),
@@ -197,6 +198,35 @@ describe('release build', () => {
     }) as never);
     vi.resetModules();
     await expect(import('../../electron/main')).rejects.toThrow('process.exit(1)');
+  });
+
+  it('tells the user which option was refused, from a separate process', async () => {
+    h.isPackaged = true;
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`process.exit(${code})`);
+    }) as never);
+    const argv = process.argv;
+    process.argv = [argv[0], '--inspect=9229'];
+    try {
+      vi.resetModules();
+      await expect(import('../../electron/main')).rejects.toThrow('process.exit(1)');
+    } finally {
+      process.argv = argv;
+    }
+    const call = h.spawn.mock.calls.find((c: unknown[]) => c[0] === '/usr/bin/osascript');
+    expect(call).toBeTruthy();
+    expect((call as unknown[])[1]).toEqual(expect.arrayContaining([expect.stringContaining('--inspect,')]));
+  });
+
+  it('starts with the arguments macOS itself may add', async () => {
+    const argv = process.argv;
+    process.argv = [argv[0], '-psn_0_12345', '-AppleLanguages', '(en)', '-NSDocumentRevisionsDebugMode', 'YES'];
+    try {
+      await startApp({ packaged: true });
+    } finally {
+      process.argv = argv;
+    }
+    expect(h.spawn.mock.calls.find((c: unknown[]) => c[0] === '/usr/bin/osascript')).toBeUndefined();
   });
 });
 

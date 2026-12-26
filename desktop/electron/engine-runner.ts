@@ -3,7 +3,7 @@ import { engineSpawnEnv } from './engine-env';
 import { readFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
-import { verifiedEngine } from './engine-integrity';
+import { SIGNATURE_FAILED, verifiedEngine } from './engine-integrity';
 import { isPackagedApp } from './release-build';
 import type { EngineSecrets } from './engine-secrets';
 import {
@@ -202,6 +202,12 @@ function reapOrphanEngine(): void {
 /** Bumped by stopEngine, so a start still in its signature check is dropped. */
 let startGeneration = 0;
 let signatureFailure: Error | null = null;
+const signatureFailureListeners: Array<() => void> = [];
+
+/** Called once, the first time the app's signature check fails. */
+export function onSignatureFailure(listener: () => void): void {
+  signatureFailureListeners.push(listener);
+}
 const RESTART_KILL_MS = 5_000;
 
 export function startEngine(): Promise<EngineHandshake> {
@@ -226,7 +232,18 @@ export function startEngine(): Promise<EngineHandshake> {
     },
     (err: Error) => {
       if (handshakePromise === checked) handshakePromise = null;
-      if (!/start cancelled/.test(err.message)) signatureFailure = err;
+      if (err.message === SIGNATURE_FAILED && !signatureFailure) {
+        signatureFailure = err;
+        for (const l of signatureFailureListeners) {
+          try {
+            l();
+          } catch {
+            /* a listener must not break the start path */
+          }
+        }
+      } else if (!/start cancelled/.test(err.message)) {
+        signatureFailure = err;
+      }
       process.stderr.write(`[engine] ${err.message}; not starting the engine\n`);
       throw err;
     },

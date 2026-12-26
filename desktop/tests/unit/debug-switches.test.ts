@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { debugSwitchIn } from '../../electron/debug-switches';
+import { describe, expect, it, vi } from 'vitest';
+import { debugSwitchIn, explainRefusal, switchLabel } from '../../electron/debug-switches';
 
 describe('debugSwitchIn', () => {
   it('finds the Chromium and Node debugging switches in any spelling', () => {
@@ -45,3 +45,28 @@ describe('debugSwitchIn', () => {
     expect(debugSwitchIn(['/app/x'], () => { throw new Error('x'); })).not.toBeNull();
   });
 });
+
+describe('system arguments and the refusal message', () => {
+  it('allows Cocoa preference arguments but not look-alikes', () => {
+    expect(debugSwitchIn(['/app/x', '-AppleLanguages', '(en)', '-NSQuitAlwaysKeepsWindows', 'NO', '-ApplePersistenceIgnoreState', 'YES'])).toBeNull();
+    expect(debugSwitchIn(['/app/x', '-NS'])).not.toBeNull();
+    expect(debugSwitchIn(['/app/x', '--NSfoo'])).not.toBeNull();
+    expect(debugSwitchIn(['/app/x', '-nsfoo'])).not.toBeNull();
+  });
+
+  it('shows only a sanitized option name, through osascript arguments', () => {
+    expect(switchLabel('--js-flags"; do shell script "x')).toBe('--js-flagsdoshellscriptx');
+    const spawn = vi.fn(() => ({ unref: vi.fn() }));
+    explainRefusal('Test App', '--inspect', spawn);
+    const [cmd, args, opts] = spawn.mock.calls[0] as unknown as [string, string[], object];
+    expect(cmd).toBe('/usr/bin/osascript');
+    expect(args.slice(-2)[0]).toBe('Test App did not start');
+    expect(args.slice(-1)[0]).toContain('--inspect,');
+    expect(opts).toEqual({ detached: true, stdio: 'ignore' });
+  });
+
+  it('a failing spawn does not throw', () => {
+    expect(() => explainRefusal('A', '--x', () => { throw new Error('no'); })).not.toThrow();
+  });
+});
+

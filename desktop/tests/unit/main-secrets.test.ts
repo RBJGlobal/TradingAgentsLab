@@ -89,6 +89,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 vi.mock('../../electron/engine-runner', () => ({
   onEngineExit: vi.fn(),
+  onSignatureFailure: vi.fn(),
   pushEngineSecrets: vi.fn(() => {
     h.pushes += 1;
     return h.pushFails ? Promise.reject(new Error('engine: credential push not acknowledged')) : Promise.resolve();

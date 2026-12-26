@@ -1,6 +1,7 @@
 // A packaged build starts only without command-line switches. Finder, the
-// Dock and the updater launch it with none, so any switch means someone
-// started it by hand; development and debugging switches are refused this
+// Dock and the updater launch it with none (macOS may add -psn_ and Cocoa
+// -NS/-Apple preference arguments, which are allowed), so any other switch
+// means someone started it by hand; development and debugging switches are refused this
 // way whatever their name. The Node inspector switches are also turned off
 // at the binary level by the EnableNodeCliInspectArguments fuse
 // (electron-builder.yml). Development builds are not affected (`npm run dev`
@@ -31,9 +32,11 @@ const NAMED = [
   '--ignore-certificate-errors',
 ];
 
-/** Arguments macOS itself may add (the old process serial number). */
+/** Arguments macOS itself may add: the old process serial number and
+ * Cocoa user defaults (-NS..., -Apple..., e.g. -AppleLanguages). These set
+ * preferences only; they cannot load code. */
 function isSystemArgument(arg: string): boolean {
-  return arg.startsWith('-psn_');
+  return arg.startsWith('-psn_') || /^-(NS|Apple)[A-Za-z]/.test(arg);
 }
 
 /** The first switch found, or null. Every argument after the executable
@@ -62,3 +65,30 @@ export function debugSwitchIn(
   }
   return null;
 }
+
+/** The refused switch as safe display text: letters, digits and dashes only. */
+export function switchLabel(name: string): string {
+  return name.replace(/[^A-Za-z0-9-]/g, '').slice(0, 48) || 'an option';
+}
+
+type Spawn = (cmd: string, args: string[], opts: { detached: boolean; stdio: 'ignore' }) => { unref: () => void };
+
+/** Tell the user why the app closed, without keeping it running: a separate
+ * osascript process shows the alert after this process has exited. */
+export function explainRefusal(appName: string, name: string, spawn: Spawn): void {
+  const label = switchLabel(name);
+  const message =
+    `It was opened with the command-line option ${label}, which this app does not accept. ` +
+    'Open it from the Applications folder or the Dock.';
+  try {
+    spawn(
+      '/usr/bin/osascript',
+      ['-e', 'on run argv', '-e', 'display alert (item 1 of argv) message (item 2 of argv) as critical', '-e', 'end run',
+        `${appName} did not start`, message],
+      { detached: true, stdio: 'ignore' },
+    ).unref();
+  } catch {
+    // The app still refuses to start; only the explanation is missing.
+  }
+}
+

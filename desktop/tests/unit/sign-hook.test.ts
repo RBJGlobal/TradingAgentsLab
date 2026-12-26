@@ -38,3 +38,33 @@ describe('sign hook entitlements split', () => {
     }
   });
 });
+
+describe('signing team check', () => {
+  it('packaging stops when the signing team differs from the baked team', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hook = require(path.join(BUILD, 'sign.cjs'));
+    expect(() => hook.checkTeam('6KR5F3225N', '6KR5F3225N')).not.toThrow();
+    expect(() => hook.checkTeam('', 'ABCDE12345')).toThrow(/TAL_SIGNING_TEAM=ABCDE12345/);
+    expect(() => hook.checkTeam('6KR5F3225N', 'ABCDE12345')).toThrow(/expects signing team "6KR5F3225N"/);
+  });
+
+  it('reads the team from the release marker', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hook = require(path.join(BUILD, 'sign.cjs'));
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tal-marker-'));
+    const m = path.join(dir, 'release-build.txt');
+    fs.writeFileSync(m, `release build 1.0.0 main.js ${'0'.repeat(64)} team 6KR5F3225N\n`);
+    expect(hook.bakedTeam(m)).toBe('6KR5F3225N');
+    fs.writeFileSync(m, `release build 1.0.0 main.js ${'0'.repeat(64)} team none\n`);
+    expect(hook.bakedTeam(m)).toBe('');
+  });
+
+  it('packaging stops when the packaged main.js lacks the baked team', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hook = require(path.join(BUILD, 'sign.cjs'));
+    expect(() => hook.checkShippedTeam('const t="6KR5F3225N";', '6KR5F3225N')).not.toThrow();
+    expect(() => hook.checkShippedTeam('const t="";', '6KR5F3225N')).toThrow(/does not contain signing team/);
+    expect(() => hook.checkShippedTeam('const t="X6KR5F3225N";', '6KR5F3225N')).toThrow(/does not contain/);
+    expect(() => hook.checkShippedTeam('const t="";', '')).not.toThrow();
+  });
+});

@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
 
 // The signature check itself is tested in engine-integrity.test.ts.
 vi.mock('../../electron/engine-integrity', () => ({
+  SIGNATURE_FAILED: 'engine: the app signature check failed',
   verifiedEngine: () => h.verify(),
 }));
 
@@ -518,5 +519,23 @@ describe('stopEngine', () => {
     stopEngine();
     expect(end).toHaveBeenCalled();
     expect(fakeChild.kill).toHaveBeenCalledWith('SIGTERM');
+  });
+});
+
+describe('signature failure notice', () => {
+  it('tells listeners once, the first time the check fails', async () => {
+    h.isPackaged = true;
+    const keep = h.verify;
+    h.verify = vi.fn(() => Promise.reject(new Error('engine: the app signature check failed')));
+    try {
+      const { startEngine, onSignatureFailure } = await import('../../electron/engine-runner');
+      const seen = vi.fn();
+      onSignatureFailure(seen);
+      await expect(startEngine()).rejects.toThrow(/signature/);
+      await expect(startEngine()).rejects.toThrow(/signature/);
+      expect(seen).toHaveBeenCalledTimes(1);
+    } finally {
+      h.verify = keep;
+    }
   });
 });

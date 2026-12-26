@@ -61,6 +61,9 @@ jobs:
 
       - name: Build renderer + main, freeze engine (host arch)
         working-directory: desktop
+        env:
+          # The Apple team the release is signed by; build/sign.cjs refuses a mismatch.
+          TAL_SIGNING_TEAM: 6KR5F3225N
         run: |
           npm run build:release
           npm run build:engine

@@ -15,6 +15,12 @@ const pkgVersion = (JSON.parse(readFileSync('package.json', 'utf8')) as { versio
 // (build/require-release-build.cjs). Plain `npm run build`, used for
 // development and the e2e tests, removes the marker.
 const releaseBuild = process.env.TAL_RELEASE_BUILD === '1';
+// The Apple team the release will be signed by (electron/engine-integrity.ts).
+// Empty in a build from source; build/sign.cjs refuses to sign a build whose
+// baked team does not match the signing certificate.
+const signingTeam = releaseBuild && /^[A-Z0-9]{10}$/.test(process.env.TAL_SIGNING_TEAM ?? '')
+  ? (process.env.TAL_SIGNING_TEAM as string)
+  : '';
 const RELEASE_MARKER = 'dist-electron/release-build.txt';
 const releaseMarker = {
   name: 'tal-release-marker',
@@ -22,7 +28,7 @@ const releaseMarker = {
   writeBundle() {
     if (releaseBuild) {
       const hash = createHash('sha256').update(readFileSync('dist-electron/main.js')).digest('hex');
-      writeFileSync(RELEASE_MARKER, `release build ${pkgVersion} main.js ${hash}\n`);
+      writeFileSync(RELEASE_MARKER, `release build ${pkgVersion} main.js ${hash} team ${signingTeam || 'none'}\n`);
     } else {
       rmSync(RELEASE_MARKER, { force: true });
     }
@@ -39,7 +45,10 @@ export default defineConfig({
       main: {
         entry: 'electron/main.ts',
         vite: {
-          define: { __TAL_RELEASE_BUILD__: JSON.stringify(releaseBuild) },
+          define: {
+            __TAL_RELEASE_BUILD__: JSON.stringify(releaseBuild),
+            __TAL_SIGNING_TEAM__: JSON.stringify(signingTeam),
+          },
           plugins: [releaseMarker],
         },
       },
