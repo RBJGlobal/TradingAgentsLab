@@ -3,16 +3,11 @@
 <plist version="1.0">
 <dict>
   <!-- Only the PyInstaller-frozen engine (Contents/Resources/engine). The
-       bundled CPython needs writable-executable memory. -->
+       bundled CPython needs writable-executable memory. Library validation
+       stays on: every library it loads carries the app's own signature. -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-  <true/>
-  <!-- It loads its own bundled dylibs. -->
-  <key>com.apple.security.cs.disable-library-validation</key>
-  <true/>
-  <!-- PyInstaller's bootloader sets DYLD_* variables to find its bundle. -->
-  <key>com.apple.security.cs.allow-dyld-environment-variables</key>
   <true/>
   <!-- Binds 127.0.0.1 and calls data and LLM providers. -->
   <key>com.apple.security.network.client</key>

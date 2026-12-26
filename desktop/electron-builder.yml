@@ -49,9 +49,9 @@ mac:
   minimumSystemVersion: "12.0"
   hardenedRuntime: true
   gatekeeperAssess: false
-  # App + Electron helpers: JIT only. The frozen engine's PyInstaller
-  # exceptions (library validation off, DYLD_* allowed) are applied to
-  # Contents/Resources/engine only, by the sign hook.
+  # App + Electron helpers: what V8 needs. The frozen engine gets its own
+  # set (entitlements.engine.plist) on Contents/Resources/engine only, by the
+  # sign hook. Neither turns library validation off.
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   sign: build/sign.cjs

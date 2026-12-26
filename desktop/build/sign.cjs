@@ -2,7 +2,8 @@
 // would (same options, @electron/osx-sign), with one change: files under
 // Contents/Resources/engine/ (the frozen Python engine) get
 // entitlements.engine.plist, and everything else keeps the app's own
-// entitlements. That keeps the PyInstaller exceptions off the Electron app.
+// entitlements. Every file is signed with the same identity, so library
+// validation holds in both.
 const path = require('node:path');
 
 const ENGINE_ENTITLEMENTS = path.join(__dirname, 'entitlements.engine.plist');

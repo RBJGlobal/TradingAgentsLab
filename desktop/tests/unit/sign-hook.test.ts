@@ -23,9 +23,10 @@ describe('sign hook entitlements split', () => {
     }
   });
 
-  it('the app entitlements carry no library-validation or DYLD exception', () => {
-    expect(plist('entitlements.mac.plist')).not.toMatch(/disable-library-validation|allow-dyld-environment-variables/);
-    expect(plist('entitlements.engine.plist')).toMatch(/disable-library-validation/);
+  it('neither the app nor the engine carries a library-validation or DYLD exception', () => {
+    for (const f of ['entitlements.mac.plist', 'entitlements.engine.plist']) {
+      expect(plist(f), f).not.toMatch(/disable-library-validation|allow-dyld-environment-variables/);
+    }
   });
 
   it('electron-builder.yml turns the fuses off and uses the hook', () => {
