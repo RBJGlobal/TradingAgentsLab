@@ -62,7 +62,7 @@ jobs:
       - name: Build renderer + main, freeze engine (host arch)
         working-directory: desktop
         run: |
-          npm run build
+          npm run build:release
           npm run build:engine
 
       - name: Build, sign, notarize, publish

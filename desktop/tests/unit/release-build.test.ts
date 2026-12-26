@@ -42,4 +42,13 @@ describe('release build', () => {
     const vite = readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
     expect(vite).toContain('__TAL_RELEASE_BUILD__');
   });
+
+  it('every packaging path builds with build:release', () => {
+    const fs = require('node:fs') as typeof import('node:fs');
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    for (const name of ['dist:dir', 'dist:mac']) expect(pkg.scripts[name], name).toContain('build:release');
+    const wf = fs.readFileSync(path.join(root, '..', '.github', 'workflows', 'release.yml'), 'utf8');
+    expect(wf).toMatch(/npm run build:release/);
+    expect(wf).not.toMatch(/npm run build\s*$/m);
+  });
 });

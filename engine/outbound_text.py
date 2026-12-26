@@ -14,8 +14,8 @@ message it goes through ``plain_text``:
   link and mention syntax (``* _ ` ~ [ ] < > |``) are removed, so our own
   message template is the only formatting in the message;
 - every address is dropped: any ``scheme://`` or ``scheme:`` link, IP
-  addresses and e-mail addresses; any other ``name.word`` loses its dot
-  (``example(.)lol``), so no chat app can read it as a domain;
+  addresses and e-mail addresses; any other dot between two characters
+  becomes ``(.)`` (``example(.)lol``), so no chat app can read a domain;
 - ``@`` before a name loses its effect, so no mention reaches anyone.
 
 The steps repeat until the text stops changing, so removing one character
@@ -36,19 +36,29 @@ _REF_LINK = re.compile(r"\[([^\]]+)\]\[[^\]]*\]")
 _REF_DEF = re.compile(r"^\s*\[[^\]]+\]:\s*\S+.*$", re.MULTILINE)
 _HTML_TAG = re.compile(r"<[^>\n]{1,500}>")
 _FORMAT_CHARS = str.maketrans("", "", "*_`~[]<>|")
-# Any "scheme://..." and any "scheme:" link that chat apps or the OS open.
+# Any "scheme://..." and any "scheme:" link that chat apps or the OS open,
+# wherever it starts (also right after a digit or a letter).
 _URL = re.compile(
-    r"(?i)\b(?:[a-z][a-z0-9+.\-]{0,30}:/+[^\s)]*|"
+    r"(?i)(?:[a-z][a-z0-9+.\-]{0,30}:/+[^\s)]*|"
     r"(?:javascript|vbscript|file|mailto|tel|sms|tg|callto|skype|intent|slack|"
     r"discord|whatsapp|signal|ms-[a-z\-]+|https?|ftp):(?=[^\s)])[^\s)]+|"
     r"data:[a-z]+/[^\s)]*)"
 )
 _IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:/[^\s)]*)?")
 _EMAIL = re.compile(r"(?i)[\w.+\-]{1,64}@(?:[a-z0-9\-]{1,63}\.){1,8}[a-z]{2,24}\b")
-# Any "name.word" a chat app could read as a domain, whatever its ending,
-# loses its dot: "example.lol" becomes "example(.)lol". Numbers ("3.5"),
-# single letters ("e.g.", "U.S.", "BRK.B") and sentence ends are untouched.
-_DOTTED = re.compile(r"(?<=\w)\.(?=[^\W\d_]\w)")
+# A dot between two non-space characters is what makes a domain, whatever
+# the script or the ending, so it becomes "(.)". Kept: decimals ("3.5"),
+# single-letter abbreviations ("e.g.", "U.S.", "BRK.B") and a dot before
+# punctuation or a space (sentence ends, "etc.)").
+_DOT = re.compile(r"(?<=\S)\.(?=[^\s()\]}>,;:!?\"'.\u2026])")
+_ENCODED_DOT = re.compile(r"(?i)%2e")
+# Characters that render as nothing but survive NFKC and are not format
+# (Cf) characters: combining grapheme joiner, variation selectors, Hangul
+# and Mongolian fillers.
+_IGNORABLE = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0"
+    "\U000e0100-\U000e01ef]"
+)
 _MENTION = re.compile(r"@(?=\w)")
 _SPACES = re.compile(r"[ \t]{2,}")
 _MAX_PASSES = 10
@@ -57,8 +67,26 @@ _MAX_INPUT_CHARS = 20_000
 
 
 def _invisible_removed(s: str) -> str:
-    s = unicodedata.normalize("NFKC", s)
+    s = unicodedata.normalize("NFKC", s).replace("\u3002", ".")
+    s = _IGNORABLE.sub("", s)
     return "".join(ch for ch in s if unicodedata.category(ch) != "Cf")
+
+
+def _word_char(ch: str) -> bool:
+    return ch.isalnum() or unicodedata.category(ch).startswith("M")
+
+
+def _keep_dot(s: str, i: int) -> bool:
+    """A decimal point, or a lone letter after the dot ("e.g.", "U.S.",
+    "BRK.B"). No domain ends in a single letter."""
+    left, right = s[i - 1], s[i + 1]
+    if left.isdigit() and right.isdigit():
+        return True
+    return right.isalpha() and (i + 2 >= len(s) or not _word_char(s[i + 2]))
+
+
+def _dots_broken(s: str) -> str:
+    return _DOT.sub(lambda m: "." if _keep_dot(s, m.start()) else "(.)", s)
 
 
 def _one_pass(s: str) -> str:
@@ -72,7 +100,8 @@ def _one_pass(s: str) -> str:
     s = _URL.sub("(link removed)", s)
     s = _EMAIL.sub("(address removed)", s)
     s = _IP.sub("(link removed)", s)
-    s = _DOTTED.sub("(.)", s)
+    s = _ENCODED_DOT.sub("(.)", s)
+    s = _dots_broken(s)
     s = _MENTION.sub("@ ", s)
     s = _SPACES.sub(" ", s)
     return s

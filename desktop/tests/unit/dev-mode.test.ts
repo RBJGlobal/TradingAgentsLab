@@ -1,5 +1,5 @@
-// Development-only behavior (dev server URL, DevTools, dev restart) must
-// follow app.isPackaged. Runs the real main.ts and menu.ts against a fake
+// Development-only behavior (dev server URL, DevTools, dev restart) applies
+// only to development builds (electron/release-build.ts). Runs the real main.ts and menu.ts against a fake
 // Electron, in both the packaged and the unpackaged case.
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

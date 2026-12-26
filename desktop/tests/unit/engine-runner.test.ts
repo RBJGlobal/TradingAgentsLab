@@ -323,7 +323,7 @@ describe('credential push before ready', () => {
   });
 });
 
-describe('review fixes', () => {
+describe('engine lifecycle', () => {
   it('an old engine exiting does not fail the first push to its replacement', async () => {
     const { startEngine, stopEngine, setEngineSecretsSource } = await import('../../electron/engine-runner');
     setEngineSecretsSource(() => ({ llm: {}, webhooks: [] }));
@@ -477,5 +477,46 @@ describe('a failed signature check is remembered', () => {
     } finally {
       h.verify = keep;
     }
+  });
+});
+
+describe('an old engine exiting after its replacement started', () => {
+  it('does not drop the new engine, so a push still reaches it', async () => {
+    const { startEngine, restartEngine, setEngineSecretsSource, pushEngineSecrets } = await import('../../electron/engine-runner');
+    let key = 'OLD';
+    setEngineSecretsSource(() => ({ llm: { openai: key }, webhooks: [] }));
+    const oldChild = fakeChild;
+    (oldChild.stdin as unknown as { end: () => void }).end = () => {};
+    void startEngine().catch(() => undefined); // never hands over a handshake
+    restartEngine();
+    const newChild = makeFakeChild();
+    fakeChild = newChild;
+    h.spawnImpl = () => newChild;
+    const p = startEngine();
+    oldChild.emit('exit', 1); // the old one goes away only now
+    newChild.stdout.emit('data', Buffer.from(HANDSHAKE));
+    await vi.waitFor(() => expect(newChild.stdin.write).toHaveBeenCalledOnce());
+    newChild.stdout.emit('data', Buffer.from(`{"ack":${lastPush(newChild).seq}}\n`));
+    await p;
+    key = 'DELETED';
+    const push = pushEngineSecrets();
+    await vi.waitFor(() => expect(newChild.stdin.write).toHaveBeenCalledTimes(2));
+    expect(lastPush(newChild).secrets).toEqual({ llm: { openai: 'DELETED' }, webhooks: [] });
+    newChild.stdout.emit('data', Buffer.from(`{"ack":${lastPush(newChild).seq}}\n`));
+    await push;
+  });
+});
+
+describe('stopEngine', () => {
+  it('closes the engine stdin as well as sending SIGTERM', async () => {
+    const { startEngine, stopEngine } = await import('../../electron/engine-runner');
+    const end = vi.fn();
+    (fakeChild.stdin as unknown as { end: () => void }).end = end;
+    const p = startEngine();
+    fakeChild.stdout.emit('data', Buffer.from(HANDSHAKE));
+    await p;
+    stopEngine();
+    expect(end).toHaveBeenCalled();
+    expect(fakeChild.kill).toHaveBeenCalledWith('SIGTERM');
   });
 });

@@ -43,6 +43,12 @@ describe('Markdown export', () => {
     expect(md).not.toContain('javascript:');
   });
 
+  it('leaves no image when "!" runs or tags precede a split image', () => {
+    for (const t of ['!![a\nb](https://host.example/x.png)', '!<b>![a\nb](https://host.example/x.png)', '!!!![x](https://host.example/y.png)']) {
+      expect(withoutRemoteMedia(t), t).not.toContain('![');
+    }
+  });
+
   it('leaves no HTML tag however it is split or padded', () => {
     const long = 'a'.repeat(520);
     const out = withoutRemoteMedia(

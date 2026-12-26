@@ -145,7 +145,7 @@ export function withoutRemoteMedia(text: string): string {
       // Inline links that are not http(s): keep the text.
       .replace(/\]\(\s*(?!https?:\/\/)[a-zA-Z][a-zA-Z0-9+.-]*:(?:[^()\n]|\([^)\n]*\))*\)/g, ']')
       // Any "![" left can no longer start an image.
-      .replace(/!\[/g, '[')
+      .replace(/!+\[/g, '[')
   );
 }
 

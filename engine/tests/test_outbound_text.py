@@ -4,6 +4,8 @@ images, formatting or mention pings, and chat apps are told not to preview."""
 from __future__ import annotations
 
 import asyncio
+import re
+import unicodedata
 
 import pytest
 
@@ -59,22 +61,48 @@ SPELLINGS = [
     "evil.community",
     "\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444",
     "EVIL.TO",
+    "9https://evil%2Ecom/x",
+    "9https://2130706433/x",
+    "9https://0x7f000001/",
+    "9tg:resolve?domain=x",
+    "evil\ufe0f.com",
+    "evil\u034f.com",
+    "evil\U000e0100.com",
+    "evil\u3002com",
+    "evil%2Ecom",
+    "\u2764.ws/a",
+    "example.\u092d\u093e\u0930\u0924",
+    "x.com",
 ]
+
+
+def _no_domain_dot(out: str) -> bool:
+    """No dot between two non-space characters, except decimals and a lone
+    letter after the dot (the filter's own exceptions)."""
+    for m in re.finditer(r"(?<=\S)\.(?=[^\s()\]}>,;:!?\"'.\u2026])", out):
+        i = m.start()
+        left, right = out[i - 1], out[i + 1]
+        if left.isdigit() and right.isdigit():
+            continue
+        after = out[i + 2] if i + 2 < len(out) else " "
+        if right.isalpha() and not (after.isalnum() or unicodedata.category(after).startswith("M")):
+            continue
+        return False
+    return True
 
 
 @pytest.mark.parametrize("bad", SPELLINGS)
 def test_plain_text_leaves_no_address_however_spelled(bad):
-    import re
     out = plain_text(f"Source: {bad} end")
     assert "203.0.113" not in out and "://" not in out
     # Nothing a chat app could read as a domain: no "name.word" is left.
-    assert not re.search(r"\w\.[^\W\d_]\w", out)
+    assert not re.search(r"(?i)https?:", out)
+    assert _no_domain_dot(out), out
     assert out.startswith("Source:") and out.endswith("end")
 
 
 @pytest.mark.parametrize("bad", ["@everyone", "@every*one", "@ev\u200beryone", "@here", "@channel", "@evilbot"])
 def test_plain_text_leaves_no_mention(bad):
-    import re
     out = plain_text(f"hi {bad}")
     assert not re.search(r"@\w", out)
 

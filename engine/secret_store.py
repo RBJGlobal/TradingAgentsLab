@@ -19,8 +19,9 @@ Wire format, one JSON object per line, at most ``MAX_LINE_BYTES``::
 
 Each line replaces the whole store. After applying it the engine writes
 ``{"ack": <seq>}`` on stdout (the handshake channel), so the main process
-knows a push has landed before it reports the engine ready. On stdin EOF the
-engine keeps running with what it has.
+knows a push has landed before it reports the engine ready. When the app
+closes stdin, an engine it started clears the store and stops
+(``stop_engine_on_eof``); a standalone engine keeps running.
 
 Nothing here is ever printed: ``repr`` shows a sequence number and counts,
 and every value is registered with ``redact`` as it arrives.
