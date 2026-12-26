@@ -246,6 +246,10 @@ def write_session(
         sys.stderr.write(f"[storage] init failed: {type(exc).__name__}: {exc}\n")
         return None
 
+    from . import redact as _redact
+
+    events = _redact.redact_obj(events)
+    decision = _redact.redact_obj(decision)
     sid = _new_id()
     created_at = (
         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time()))

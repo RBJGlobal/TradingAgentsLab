@@ -26,7 +26,7 @@ TOKEN = "test-token-1234"
 def client(tmp_db):
     """Authenticated TestClient bound to a fresh per-test DB."""
     app = build_app(token=TOKEN)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         c.headers["Authorization"] = f"Bearer {TOKEN}"
         yield c
 
@@ -50,7 +50,7 @@ def test_state_returns_defaults_on_fresh_db(client):
 
 def test_state_requires_bearer_token(tmp_db):
     app = build_app(token=TOKEN)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         r = c.get("/cost-guard/state")  # no Authorization header
         assert r.status_code == 401
 
@@ -211,7 +211,7 @@ def test_oauth_reserve_does_not_count_against_cost(client):
 
 def test_ws_stub_debate_does_not_touch_cost_guard(client):
     """No provider_config means stub mode → no reservation is created."""
-    with client.websocket_connect(f"/stream?token={TOKEN}") as ws:
+    with client.websocket_connect(f"ws://127.0.0.1/stream?token={TOKEN}") as ws:
         ws.send_json({"ticker": "AAPL", "trade_date": "2026-05-09"})
         events = []
         try:
@@ -233,7 +233,7 @@ def test_ws_live_debate_blocked_by_cost_guard(client):
     cost.blocked event and closes with 1008."""
     # Tighten cap so any live debate is blocked
     client.put("/cost-guard/config", json={"cap_daily_usd": 0.001})
-    with client.websocket_connect(f"/stream?token={TOKEN}") as ws:
+    with client.websocket_connect(f"ws://127.0.0.1/stream?token={TOKEN}") as ws:
         ws.send_json(
             {
                 "ticker": "NVDA",

@@ -53,6 +53,7 @@ from typing import Any, Literal, Optional
 import httpx
 
 from . import cost_guard, storage
+from .outbound_text import plain_text
 from .data_providers import (
     DataUnavailable,
     Headline,
@@ -82,7 +83,9 @@ _TOKEN_IN_URL_RE = re.compile(r"bot\d+:[\w-]+")
 def _redact_token(text: str) -> str:
     """Strip any Telegram bot token embedded in a URL so it never reaches a
     log line or the renderer-facing status payload."""
-    return _TOKEN_IN_URL_RE.sub("bot<redacted>", text)
+    from . import redact as _redact
+
+    return _redact.redact(_TOKEN_IN_URL_RE.sub("bot<redacted>", text)) or ""
 
 # Ticker regex. Accepts bare ticker (uppercase letters, 1-8 chars, optional
 # `-XYZ` suffix for crypto and adrs). Anchored so partial matches in long
@@ -198,6 +201,9 @@ class TelegramBotConfig:
 
     @staticmethod
     def from_dict(d: dict[str, Any]) -> "TelegramBotConfig":
+        from . import redact as _redact
+
+        _redact.register(str(d.get("token") or ""))
         return TelegramBotConfig(
             token=str(d["token"]),
             allowlist={int(x) for x in (d.get("allowlist") or [])},
@@ -998,6 +1004,9 @@ class TelegramBot:
         # Truncate to Telegram's effective ceiling, preserving headroom for
         # the trailing disclaimer line in the formatter (already accounted
         # for via _REPLY_MAX_CHARS but defensive trim is cheap).
+        from . import redact as _redact
+
+        text = _redact.redact(text) or ""
         if len(text) > _REPLY_MAX_CHARS:
             text = text[: _REPLY_MAX_CHARS - 1] + "…"
         url = f"{_API_BASE}{self._config.token}/sendMessage"
@@ -1005,6 +1014,7 @@ class TelegramBot:
             "chat_id": chat_id,
             "text": text,
             "parse_mode": "Markdown",
+            "link_preview_options": {"is_disabled": True},
         }
         if with_keyboard:
             payload["reply_markup"] = _REPLY_KEYBOARD
@@ -1023,7 +1033,7 @@ def _format_agent_message(event: dict[str, Any]) -> str:
     """
     agent = str(event.get("agent") or "agent")
     phase = str(event.get("phase") or "")
-    content = str(event.get("content") or "").strip()
+    content = plain_text(event.get("content"))
     label = _AGENT_LABEL.get(agent, agent.replace("_", " ").title())
     if len(content) > _AGENT_REPLY_MAX_CHARS:
         content = content[: _AGENT_REPLY_MAX_CHARS - 1] + "…"
@@ -1047,7 +1057,7 @@ def _format_decision_reply(
 
     stance = stance_label(decision_stance(decision))
     conviction = decision_conviction(decision)
-    reasoning = str(decision.get("reasoning", "")).strip()
+    reasoning = plain_text(decision.get("reasoning", ""))
     if len(reasoning) > 600:
         reasoning = reasoning[:597] + "…"
     mode = "live" if live else "stub"

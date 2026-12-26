@@ -135,7 +135,8 @@ async def test_slack_payload_is_just_text():
             decision=_DECISION,
         )
     body = json.loads(captured[0]["content"])
-    assert list(body.keys()) == ["text"]
+    assert list(body.keys()) == ["text", "unfurl_links", "unfurl_media"]
+    assert body["unfurl_links"] is False and body["unfurl_media"] is False
     assert "NVDA" in body["text"]
     assert "Bullish" in body["text"]
     assert "78%" in body["text"]
@@ -300,7 +301,9 @@ async def test_exception_maps_to_failed_without_leaking_url():
     instance = MagicMock()
 
     async def _raise(*args, **kwargs):
-        raise ConnectionError("could not resolve host")
+        # httpx may quote a normalized form of the URL, which exact-value
+        # masking would miss.
+        raise ConnectionError("could not reach HTTPS://API.TELEGRAM.ORG/bot1234:SECRET-TOKEN/sendMessage")
 
     post = AsyncMock(side_effect=_raise)
     instance.post = post
@@ -318,7 +321,8 @@ async def test_exception_maps_to_failed_without_leaking_url():
         )
     assert results[0].status == "failed"
     # The error string carries the exception, NOT the URL.
-    assert "secret-token" not in (results[0].error or "")
+    assert "secret-token" not in (results[0].error or "").lower()
+    assert results[0].error == "ConnectionError"  # type only
     # And the result dict (which the renderer reads) carries no URL field.
     assert "url" not in results[0].to_dict()
 

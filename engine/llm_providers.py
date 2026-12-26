@@ -305,7 +305,8 @@ class ProviderConfig:
     `auth` is a discriminated dict:
 
     - `{"type": "api_key", "api_key": "sk-..."}`  — API-key flow (all providers)
-    - `{"type": "oauth", "access": "...", "refresh": "...", "expires": 1234}` — OAuth (OpenAI only today)
+    - `{"type": "oauth", "access": "...", "expires": 1234}` — OAuth (OpenAI only today)
+    - `{"type": "stored"}` / `{"type": "stored", "kind": "oauth"}` — a credential the main process pushed (secret_store)
 
     Use `bearer_token` to get the value to attach as `Authorization: Bearer ...`
     regardless of which flow is active. Adapters never branch on auth shape.
@@ -356,7 +357,9 @@ class ProviderConfig:
         # outdated WS frame (e.g. dev hot-reload race) doesn't drop the
         # session silently into the stub path.
         raw_auth = raw.get("auth")
-        if isinstance(raw_auth, dict):
+        if isinstance(raw_auth, dict) and (raw_auth.get("type") or "").lower() == "stored":
+            auth = _resolve_stored_auth(provider, raw, raw_auth)
+        elif isinstance(raw_auth, dict):
             auth = _normalize_auth(raw_auth)
         else:
             api_key = (raw.get("api_key") or "").strip()
@@ -366,6 +369,9 @@ class ProviderConfig:
 
         if auth is None:
             return None
+        from . import redact as _redact
+
+        _redact.register(auth.get("api_key"), auth.get("access"))
 
         # Only OpenAI accepts OAuth at the moment.
         if auth["type"] == "oauth" and provider != "openai":
@@ -396,6 +402,47 @@ class ProviderConfig:
         )
 
 
+# Request fields that would choose where a request goes. A credential from
+# the store is only ever sent to its provider's built-in host, so a stored
+# reference arriving with any of these is refused outright.
+_HOST_FIELDS = ("base_url", "api_base", "base", "endpoint", "host", "url", "proxy")
+
+
+def _resolve_stored_auth(provider: str, raw: dict, raw_auth: dict) -> Optional[dict[str, Any]]:
+    """Look up a credential pushed by the main process (see secret_store).
+
+    ``{"type": "stored"}`` means the provider's saved API key;
+    ``{"type": "stored", "kind": "oauth"}`` means the ChatGPT sign-in (OpenAI
+    only). The value never comes from the request, and a request that also
+    names a host is refused.
+    """
+    from .secret_store import LLM_PROVIDERS, store
+
+    if any(f in raw or f in raw_auth for f in _HOST_FIELDS):
+        return None
+    if provider not in LLM_PROVIDERS:
+        return None
+    kind = (raw_auth.get("kind") or "api_key").lower()
+    if kind == "oauth":
+        if provider != "openai":
+            return None
+        oauth = store.oauth_openai()
+        if not oauth or not oauth.get("access"):
+            return None
+        out: dict[str, Any] = {
+            "type": "oauth",
+            "access": oauth["access"],
+            "expires": int(oauth.get("expires") or 0),
+        }
+        if oauth.get("account_id"):
+            out["account_id"] = oauth["account_id"]
+        return out
+    if kind != "api_key":
+        return None
+    key = store.llm_key(provider)
+    return {"type": "api_key", "api_key": key} if key else None
+
+
 def _normalize_auth(raw: dict) -> Optional[dict[str, Any]]:
     t = (raw.get("type") or "").lower()
     if t == "api_key":
@@ -405,7 +452,8 @@ def _normalize_auth(raw: dict) -> Optional[dict[str, Any]]:
         return {"type": "api_key", "api_key": api_key}
     if t == "oauth":
         access = (raw.get("access") or "").strip()
-        refresh = (raw.get("refresh") or "").strip()
+        # The refresh token stays in the main process; the engine never
+        # receives or keeps it (anything sent under "refresh" is ignored).
         if not access:
             return None
         try:
@@ -416,7 +464,6 @@ def _normalize_auth(raw: dict) -> Optional[dict[str, Any]]:
         out: dict[str, Any] = {
             "type": "oauth",
             "access": access,
-            "refresh": refresh,
             "expires": expires,
         }
         if account_id:

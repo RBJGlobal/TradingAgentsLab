@@ -23,9 +23,20 @@ import uvicorn
 from .server import build_app
 
 
+def _dev_override(name: str) -> str | None:
+    """A development-only override from the environment.
+
+    The packaged (frozen) engine ignores these: its token and port are always
+    chosen here, never by whatever environment it was started from.
+    """
+    if getattr(sys, "frozen", False):
+        return None
+    return os.environ.get(name) or None
+
+
 def _pick_port() -> int:
     """Reserve a free TCP port on localhost."""
-    requested = os.environ.get("TAL_ENGINE_PORT")
+    requested = _dev_override("TAL_ENGINE_PORT")
     if requested:
         return int(requested)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -68,7 +79,11 @@ def _remove_pidfile(path: str) -> None:
 
 
 def main() -> None:
-    token = os.environ.get("TAL_ENGINE_TOKEN") or secrets.token_urlsafe(24)
+    # Everything the engine writes to stderr (its log) is redacted.
+    from .redact import RedactingStream
+
+    sys.stderr = RedactingStream(sys.stderr)
+    token = _dev_override("TAL_ENGINE_TOKEN") or secrets.token_urlsafe(24)
     port = _pick_port()
 
     pidfile = os.environ.get("TAL_ENGINE_PIDFILE")
@@ -82,6 +97,23 @@ def main() -> None:
     # Hand connection details to the parent process before binding the server.
     sys.stdout.write(json.dumps({"port": port, "token": token}) + "\n")
     sys.stdout.flush()
+
+    # Credentials arrive from the main process on stdin, one JSON line per
+    # push, each acknowledged on stdout (see secret_store).
+    # From here on, stdout carries only acks: they go to a private duplicate
+    # of the pipe, and fd 1 (and sys.stdout) now point at stderr so library
+    # output, even without a trailing newline, cannot corrupt an ack line.
+    from .secret_store import start_reader
+
+    ack_out = os.fdopen(os.dup(1), "w", buffering=1)
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    # Started by the app (it always passes a pidfile): when main's end of the
+    # pipe closes, the engine clears its credentials and stops. A
+    # hand-started development engine keeps running.
+    from .secret_store import stop_engine_on_eof
+
+    start_reader(out=ack_out, on_eof=stop_engine_on_eof if pidfile else None)
 
     app = build_app(token=token)
     uvicorn.run(

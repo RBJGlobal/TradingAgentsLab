@@ -23,7 +23,7 @@ TOKEN = "test-token-1234"
 @pytest.fixture
 def client(tmp_db):
     app = build_app(token=TOKEN)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         c.headers["Authorization"] = f"Bearer {TOKEN}"
         yield c
 
@@ -133,7 +133,7 @@ def test_adapter_exception_returns_error(client):
 
 def test_requires_bearer_token():
     app = build_app(token=TOKEN)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         r = c.post("/llm/test", json={"provider_config": {}})
         assert r.status_code == 401
 
