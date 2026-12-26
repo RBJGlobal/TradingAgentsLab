@@ -11,6 +11,8 @@ copyright: Copyright 2026 RBJ Global LLC
 
 # Package only a release build of the main process (npm run build:release).
 beforePack: build/require-release-build.cjs
+# The package holds the app and nothing else.
+afterPack: build/check-package.cjs
 
 directories:
   output: release
@@ -65,6 +67,7 @@ mac:
 # Info.plist. (--remote-debugging-* are refused in main.ts.)
 electronFuses:
   runAsNode: false
+  enableCookieEncryption: true
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
   enableEmbeddedAsarIntegrityValidation: true

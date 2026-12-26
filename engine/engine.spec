@@ -41,6 +41,18 @@ hiddenimports += ["websockets", "httptools", "uvloop"]
 # Our own package (relative imports resolve via pathex = repo_root).
 hiddenimports += collect_submodules("engine")
 
+
+# Test files, ours and the libraries', are not part of the app.
+def _is_test(parts):
+    return any(p in ("tests", "test") or p.startswith("test_") or p == "conftest" for p in parts)
+
+
+hiddenimports = [m for m in hiddenimports if not _is_test(m.split("."))]
+datas = [
+    (src, dest) for src, dest in datas
+    if not _is_test([*dest.split(os.sep), os.path.splitext(os.path.basename(src))[0]])
+]
+
 a = Analysis(
     [entry],
     pathex=[repo_root],
@@ -49,7 +61,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib"],  # not used; trim weight
+    excludes=["tkinter", "matplotlib", "engine.tests", "google.genai.tests"],  # not used; trim weight
     noarchive=False,
 )
 
