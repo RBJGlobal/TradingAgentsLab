@@ -42,6 +42,7 @@ import { ipc, setTrustedUrlCheck } from './guarded-ipc';
 import { guardNavigation, guardPermissions, makeTrustedUrlCheck } from './security';
 import { debugSwitchIn, explainRefusal, switchLabel } from './debug-switches';
 import { isPackagedApp } from './release-build';
+import { closeUserData, PRIVATE_FILE } from './private-files';
 
 // Before anything else: a packaged build never runs with a debugging switch
 // (see debug-switches.ts).
@@ -376,7 +377,7 @@ ipc.handle(
     // distinct while sorting chronologically in the folder.
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const file = path.join(dir, `${safe}-${stamp}.html`);
-    await fs.promises.writeFile(file, withTranscriptCsp(html), 'utf8');
+    await fs.promises.writeFile(file, withTranscriptCsp(html), PRIVATE_FILE);
     const openError = await shell.openPath(file);
     if (openError) throw new Error(openError);
     return file;
@@ -475,6 +476,7 @@ ipc.handle('oauth:openai:prepare', async (): Promise<{ connected: boolean }> => 
 });
 
 app.whenReady().then(() => {
+  closeUserData(app.getPath('userData'));
   // Refuse every web permission except clipboard writes from the app's page.
   guardPermissions(session.defaultSession, isTrustedUrl);
   // macOS: replace Electron's default dock icon with the Trading Agents
