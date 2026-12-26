@@ -44,6 +44,8 @@ from typing import Any, Literal, Optional
 
 import httpx
 
+from .outbound_text import plain_text
+
 
 WebhookKind = Literal["generic", "slack", "discord", "telegram"]
 WebhookStatus = Literal["fired", "filtered", "failed"]
@@ -99,6 +101,9 @@ class WebhookConfig:
             if kind not in {"generic", "slack", "discord", "telegram"}:
                 kind = "generic"
             f = d.get("filter") or {}
+            from . import redact as _redact
+
+            _redact.register(d.get("url"), d.get("secret"))
             return WebhookConfig(
                 id=str(d["id"]),
                 name=str(d.get("name", d["id"])),
@@ -172,7 +177,7 @@ def _summary_text(
         f"📊 *{ticker}*: *{stance}* (conviction {pct})\n"
         f"As-of {trade_date}\n"
         f"{strengths}\n"
-        f"{_truncate(str(decision.get('reasoning', '')))}\n\n"
+        f"{_truncate(plain_text(decision.get('reasoning', '')))}\n\n"
         f"_Analytical stance, not a recommendation. Any investment "
         f"decision is yours alone._"
     )
@@ -208,7 +213,8 @@ def _generic_payload(
             "bull_strength": decision.get("bull_strength"),
             "bear_strength": decision.get("bear_strength"),
             "risk_level": decision.get("risk_level"),
-            "reasoning": decision.get("reasoning", ""),
+            # Plain text: no addresses, images or formatting (outbound_text).
+            "reasoning": plain_text(decision.get("reasoning", "")),
         },
         "session_id": session_id,
         "live": live,
@@ -224,7 +230,8 @@ def _slack_payload(
     """Slack incoming-webhook shape. `text` is the fallback for clients that
     don't render Block Kit."""
     text = _summary_text(ticker=ticker, trade_date=trade_date, decision=decision)
-    return {"text": text}
+    # No link or media previews: Slack would fetch them on arrival.
+    return {"text": text, "unfurl_links": False, "unfurl_media": False}
 
 
 def _discord_payload(
@@ -233,7 +240,8 @@ def _discord_payload(
     """Discord webhook shape. Discord accepts markdown in `content` — same
     summary text as Slack."""
     text = _summary_text(ticker=ticker, trade_date=trade_date, decision=decision)
-    return {"content": text}
+    # flags 4 = SUPPRESS_EMBEDS (no link previews); no mention pings.
+    return {"content": text, "flags": 4, "allowed_mentions": {"parse": []}}
 
 
 def _telegram_payload(
@@ -250,7 +258,11 @@ def _telegram_payload(
     underscores etc.
     """
     text = _summary_text(ticker=ticker, trade_date=trade_date, decision=decision)
-    payload: dict[str, Any] = {"text": text, "parse_mode": "Markdown"}
+    payload: dict[str, Any] = {
+        "text": text,
+        "parse_mode": "Markdown",
+        "link_preview_options": {"is_disabled": True},
+    }
     if chat_id:
         payload["chat_id"] = chat_id
     return payload
@@ -289,7 +301,7 @@ async def _fire_one(
             model=model,
             estimated_cost_usd=estimated_cost_usd,
         )
-        encoded = json.dumps(body, separators=(",", ":")).encode("utf-8")
+        encoded = json.dumps(_redact_obj(body), separators=(",", ":")).encode("utf-8")
         if config.secret:
             sig = hmac.new(
                 config.secret.encode("utf-8"), encoded, hashlib.sha256
@@ -297,12 +309,12 @@ async def _fire_one(
             headers["X-TAL-Signature"] = f"sha256={sig}"
     elif config.kind == "slack":
         body = _slack_payload(ticker=ticker, trade_date=trade_date, decision=decision)
-        encoded = json.dumps(body).encode("utf-8")
+        encoded = json.dumps(_redact_obj(body)).encode("utf-8")
     elif config.kind == "discord":
         body = _discord_payload(
             ticker=ticker, trade_date=trade_date, decision=decision
         )
-        encoded = json.dumps(body).encode("utf-8")
+        encoded = json.dumps(_redact_obj(body)).encode("utf-8")
     else:  # telegram
         body = _telegram_payload(
             ticker=ticker,
@@ -310,7 +322,7 @@ async def _fire_one(
             decision=decision,
             chat_id=telegram_chat_id,
         )
-        encoded = json.dumps(body).encode("utf-8")
+        encoded = json.dumps(_redact_obj(body)).encode("utf-8")
 
     try:
         resp = await client.post(
@@ -336,14 +348,27 @@ async def _fire_one(
             id=config.id, name=config.name, status="failed", error="timeout"
         )
     except Exception as exc:  # noqa: BLE001 — any error is a "failed" status
-        # Deliberately do NOT include the URL in the error string. Telegram /
-        # Discord URLs are tokens.
+        # The exception type only: its text can quote the receiver URL
+        # (Telegram, Discord and Slack URLs are tokens), possibly normalized
+        # so that exact-value masking would miss it.
         return WebhookResult(
             id=config.id,
             name=config.name,
             status="failed",
-            error=f"{type(exc).__name__}: {exc}",
+            error=type(exc).__name__,
         )
+
+
+def _redact_obj(obj: Any) -> Any:
+    from . import redact as _redact
+
+    return _redact.redact_obj(obj)
+
+
+def _redact_text(text: str) -> str:
+    from . import redact as _redact
+
+    return _redact.redact(text) or ""
 
 
 async def dispatch_all(

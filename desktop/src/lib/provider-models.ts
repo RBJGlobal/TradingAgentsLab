@@ -32,7 +32,7 @@ import {
   type ModelChoice,
   type ProviderConfig,
 } from './engine-client';
-import { getSecret } from './secrets';
+import { hasSecret } from './secrets';
 import { useLiveModels, type LiveModelsSource } from './live-models';
 
 /** Providers with live discovery. MiniMax keeps its curated list; the local
@@ -181,8 +181,8 @@ export function useProviderModels(
     cacheKey: providerModelsCacheKey(p),
     fallback: curated,
     loadConfig: async (): Promise<ProviderConfig | null> => {
-      const apiKey = await getSecret(PROVIDER_SECRET_KEY[p]);
-      return apiKey ? { provider: p, auth: { type: 'api_key', api_key: apiKey } } : null;
+      const saved = await hasSecret(PROVIDER_SECRET_KEY[p]);
+      return saved ? { provider: p, auth: { type: 'stored' } } : null;
     },
     missingConfigError: 'no API key saved',
     unavailableError: 'provider model list unavailable',

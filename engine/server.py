@@ -12,6 +12,7 @@ Auth: all endpoints require `Authorization: Bearer <token>` header (or
 from __future__ import annotations
 
 import asyncio
+import hmac
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -26,7 +27,9 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
@@ -44,9 +47,32 @@ from .live_debate import ProviderConfig, SentimentBlock, live_debate
 from .llm_providers import ReasoningBudgetExhausted, adapter_for
 from . import cost_guard, local_llm_detect, sentiment_sources, storage
 from . import webhooks as webhook_dispatcher
+from .redact import RedactResponses, redact_obj
+from .request_guard import LoopbackGuard
 from .stub_debate import canned_debate
 from .telegram_bot import TelegramBot, TelegramBotConfig
 from .ticker import normalize_ticker
+
+
+async def _ws_send(ws: WebSocket, event: Any) -> None:
+    """Send one stream event with credentials masked (see redact.py)."""
+    await ws.send_json(redact_obj(event))
+
+
+async def _validation_error(_request: Any, exc: RequestValidationError) -> JSONResponse:
+    """422 without echoing the submitted values (they can be credentials)."""
+    detail = [
+        {"loc": list(err.get("loc", ())), "msg": err.get("msg", ""), "type": err.get("type", "")}
+        for err in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": redact_obj(detail)})
+
+
+def _token_matches(provided: Optional[str], token: str) -> bool:
+    """Constant-time token comparison (timing does not reveal a prefix match)."""
+    if not provided:
+        return False
+    return hmac.compare_digest(provided.encode("utf-8"), token.encode("utf-8"))
 
 
 def build_app(*, token: str) -> FastAPI:
@@ -78,9 +104,10 @@ def build_app(*, token: str) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.telegram_bot = telegram_bot
+    app.add_exception_handler(RequestValidationError, _validation_error)
 
     # Renderer runs on http://localhost:5173 in dev (Vite) and on `file://`
-    # (Origin: "null") in production-mode Electron — the built bundle loads
+    # (no Origin on fetches, "file://" on the WebSocket) in production-mode Electron — the built bundle loads
     # `dist/index.html` directly via Electron's file protocol. The sidecar
     # binds to 127.0.0.1 only and gates every request behind the bearer
     # token; CORS is not a security boundary here, it's just the browser's
@@ -95,6 +122,12 @@ def build_app(*, token: str) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    # Every HTTP response body is passed through the redactor (credentials
+    # the engine has seen, and credential-shaped text, never go back out).
+    app.add_middleware(RedactResponses)
+    # Added last so it runs first: refuse any request whose Host is not the
+    # loopback interface or whose Origin is a web page (see request_guard).
+    app.add_middleware(LoopbackGuard)
 
     def require_bearer(authorization: Annotated[str | None, Header()] = None) -> None:
         if authorization is None or not authorization.startswith("Bearer "):
@@ -102,7 +135,7 @@ def build_app(*, token: str) -> FastAPI:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="missing bearer token",
             )
-        if authorization.removeprefix("Bearer ") != token:
+        if not _token_matches(authorization.removeprefix("Bearer "), token):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="invalid token",
@@ -318,7 +351,13 @@ def build_app(*, token: str) -> FastAPI:
         saved, so the row shows Connected only when Alpaca accepts the keys.
         See `probe_alpaca_keys` for the request and the status values.
         """
-        return await probe_alpaca_keys(req.key_id, req.secret)
+        key_id, secret = req.key_id, req.secret
+        if req.stored:
+            from .secret_store import store as _store
+
+            saved = _store.alpaca()
+            key_id, secret = saved if saved else ("", "")
+        return await probe_alpaca_keys(key_id, secret)
 
     @app.post("/llm/models", dependencies=bearer)
     async def llm_models(req: LLMModelsRequest) -> dict[str, Any]:
@@ -418,7 +457,15 @@ def build_app(*, token: str) -> FastAPI:
         sibling JSON file so an app restart cannot reset the cap.
         """
         try:
-            config = TelegramBotConfig.from_dict(req.model_dump())
+            body = req.model_dump()
+            if not body.get("token"):
+                # The saved bot token, pushed by the main process.
+                from .secret_store import store as _store
+
+                body["token"] = _store.telegram_token() or ""
+            if not 20 <= len(body["token"]) <= 120:
+                raise ValueError("Telegram bot token is missing or not a valid length.")
+            config = TelegramBotConfig.from_dict(body)
             await telegram_bot.start(config)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
@@ -541,7 +588,7 @@ def build_app(*, token: str) -> FastAPI:
     async def stream(ws: WebSocket) -> None:
         # WS auth via query param (browsers cannot set Authorization headers on WS).
         provided = ws.query_params.get("token")
-        if provided != token:
+        if not _token_matches(provided, token):
             await ws.close(code=1008, reason="invalid token")
             return
         await ws.accept()
@@ -577,6 +624,17 @@ def build_app(*, token: str) -> FastAPI:
             # tokens), so never log them and never include in events.
             raw_hooks = start.get("webhooks") or []
             telegram_chat_ids = start.get("telegram_chat_ids") or {}
+            if raw_hooks == "stored":
+                # The saved receivers, as the main process pushed them: the
+                # renderer never sees their URLs or signing secrets.
+                from .secret_store import store as _store
+
+                raw_hooks = _store.webhooks()
+                telegram_chat_ids = {
+                    str(h.get("id")): str(h.get("telegram_chat_id"))
+                    for h in raw_hooks
+                    if h.get("telegram_chat_id")
+                }
             webhooks: list[webhook_dispatcher.WebhookConfig] = []
             if isinstance(raw_hooks, list):
                 for h in raw_hooks:
@@ -614,14 +672,14 @@ def build_app(*, token: str) -> FastAPI:
             )
             if summary is not None:
                 evt = {"type": "data.summary", **_summary_to_dict(summary)}
-                await ws.send_json(evt)
+                await _ws_send(ws, evt)
                 captured_events.append(evt)
             elif any(isinstance(e, AlpacaAuthError) for e in summary_errors):
                 # The user saved Alpaca keys and Alpaca refused them. Say so
                 # instead of leaving the data card silently empty. Not a
                 # terminal event: the analysis still runs.
                 evt = alpaca_rejected_warning()
-                await ws.send_json(evt)
+                await _ws_send(ws, evt)
                 captured_events.append(evt)
 
             headlines = await _fetch_news_safe(
@@ -634,7 +692,7 @@ def build_app(*, token: str) -> FastAPI:
                     "source": data_provider.name,
                     "headlines": [_headline_to_dict(h) for h in headlines],
                 }
-                await ws.send_json(evt)
+                await _ws_send(ws, evt)
                 captured_events.append(evt)
 
             # Pre-fetch sentiment ONLY when we're about to run a live
@@ -690,6 +748,18 @@ def build_app(*, token: str) -> FastAPI:
                 # If the cap is exceeded, we send a structured error event
                 # and close — renderer can surface this as a "configure caps
                 # in Settings" hint.
+                # A reservation id from the client counts only if it is
+                # unused, unexpired and made for this provider, auth kind and
+                # cost; otherwise it is dropped and the run reserves itself
+                # below, so the caps are always checked.
+                if reservation_id and not cost_guard.claim_reservation(
+                    reservation_id,
+                    model=config.model,
+                    auth_kind=config.auth_kind,
+                    max_tokens=config.max_tokens,
+                    provider=config.provider,
+                ):
+                    reservation_id = None
                 if not reservation_id:
                     if config.auth_kind == "api_key":
                         from . import provider_models
@@ -722,7 +792,7 @@ def build_app(*, token: str) -> FastAPI:
                                 f"cap. Configure higher caps in Settings or use override."
                             ),
                         }
-                        await ws.send_json(evt)
+                        await _ws_send(ws, evt)
                         captured_events.append(evt)
                         await ws.close(code=1008, reason="cost_guard_blocked")
                         return
@@ -738,7 +808,7 @@ def build_app(*, token: str) -> FastAPI:
                     reservation_id=reservation_id,
                     sentiment=sentiment,
                 ):
-                    await ws.send_json(event)
+                    await _ws_send(ws, event)
                     captured_events.append(event)
                     await asyncio.sleep(0.15)
             else:
@@ -750,7 +820,7 @@ def build_app(*, token: str) -> FastAPI:
                     headlines=headlines,
                 ):
                     delay = event.pop("_delay", 0.4)
-                    await ws.send_json(event)
+                    await _ws_send(ws, event)
                     captured_events.append(event)
                     await asyncio.sleep(delay)
 
@@ -796,7 +866,7 @@ def build_app(*, token: str) -> FastAPI:
                             "type": "webhook.report",
                             "results": [r.to_dict() for r in results],
                         }
-                        await ws.send_json(report_evt)
+                        await _ws_send(ws, report_evt)
                         captured_events.append(report_evt)
                     except Exception as exc:  # noqa: BLE001 — webhooks must never break the stream
                         sys.stderr.write(
@@ -948,6 +1018,8 @@ class AlpacaTestRequest(BaseModel):
     # probe_alpaca_keys refuses over-long values itself, without echoing.
     key_id: str = ""
     secret: str = ""
+    # True: probe the keys saved in the app (pushed by the main process).
+    stored: bool = False
 
 
 ALPACA_REJECTED_MESSAGE = (
@@ -983,7 +1055,9 @@ class TelegramBotStartRequest(BaseModel):
     memory only by the engine. Restart-to-update is the supported way to
     rotate the token or update the allowlist."""
 
-    token: str = Field(min_length=20, max_length=120)
+    # Empty: use the saved token the main process pushed. Length is checked
+    # in the handler so a bad value is never echoed in a 422.
+    token: str = ""
     allowlist: list[int] = Field(default_factory=list)
     daily_cap_usd: float = Field(default=5.0, ge=0, le=1000)
     provider_config: dict[str, Any] = Field(default_factory=dict)

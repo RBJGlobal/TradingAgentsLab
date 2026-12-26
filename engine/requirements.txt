@@ -14,3 +14,16 @@ anthropic>=0.100.0
 # usage_metadata.thoughts_token_count (read defensively with getattr) are
 # needed; 2.0.0 is the tested version.
 google-genai>=2.0.0
+
+# Minimum versions of indirect dependencies, set to the first release that
+# carries a published fix. The packaged engine is frozen from engine/.venv,
+# and tools/build-engine.sh refuses a venv that does not meet these.
+anyio>=4.14.2
+certifi>=2026.10.18
+cryptography>=48.0.1
+httplib2>=0.32.0
+idna>=3.15
+pyasn1>=0.6.5
+soupsieve>=2.10
+starlette>=1.3.1
+urllib3>=2.8.0

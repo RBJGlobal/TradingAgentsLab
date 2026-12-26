@@ -199,7 +199,7 @@ async def test_no_bars_is_not_an_auth_error():
 @pytest.fixture
 def client(tmp_db):
     app = build_app(token=TOKEN)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         c.headers["Authorization"] = f"Bearer {TOKEN}"
         yield c
 
@@ -213,7 +213,7 @@ def test_endpoint_returns_probe_status(client):
 
 def test_endpoint_requires_bearer_token(tmp_db):
     app = build_app(token=TOKEN)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         r = c.post("/data/alpaca/test", json={"key_id": KEY_ID, "secret": SECRET})
     assert r.status_code in (401, 403)
 
@@ -223,7 +223,7 @@ def test_endpoint_requires_bearer_token(tmp_db):
 
 def _run_stub(client, start_frame):
     events = []
-    with client.websocket_connect(f"/stream?token={TOKEN}") as ws:
+    with client.websocket_connect(f"ws://127.0.0.1/stream?token={TOKEN}") as ws:
         ws.send_json(start_frame)
         try:
             while True:

@@ -12,9 +12,12 @@ vi.mock('../../src/lib/engine-client', async (orig) => {
   const actual = await orig<typeof import('../../src/lib/engine-client')>();
   return { ...actual, listProviderModels: (...a: unknown[]) => listProviderModels(...a) };
 });
-const getSecret = vi.fn();
+const hasSecret = vi.fn();
 vi.mock('../../src/lib/secrets', () => ({
-  getSecret: (...a: unknown[]) => getSecret(...a),
+  hasSecret: (...a: unknown[]) => hasSecret(...a),
+  getSecret: () => {
+    throw new Error('the renderer must not read a saved key');
+  },
 }));
 
 import { ENGINE_RETRY_DELAYS_MS } from '../../src/lib/live-models';
@@ -28,8 +31,6 @@ import {
 } from '../../src/lib/provider-models';
 import { PROVIDER_DEFAULT_MODEL, PROVIDER_MODELS, type LLMProvider } from '../../src/lib/engine-client';
 
-const FAKE_KEY = 'sk-fake-test-key';
-
 // Newest first, as the engine returns it. Includes a DATED twin of a curated
 // alias (claude-haiku-4-5) and a brand-new model we have never curated.
 const ANTHROPIC_LIVE = [
@@ -42,8 +43,8 @@ const ANTHROPIC_LIVE = [
 const REAL_DELAYS = [...ENGINE_RETRY_DELAYS_MS];
 beforeEach(() => {
   listProviderModels.mockReset();
-  getSecret.mockReset();
-  getSecret.mockResolvedValue(FAKE_KEY);
+  hasSecret.mockReset();
+  hasSecret.mockResolvedValue(true);
   localStorage.clear();
   ENGINE_RETRY_DELAYS_MS.splice(0, ENGINE_RETRY_DELAYS_MS.length, 1, 1, 1);
 });
@@ -170,7 +171,7 @@ describe('useProviderModels', () => {
   it('is inert when disabled: no secret read, no engine call', async () => {
     renderHook(() => useProviderModels('anthropic', false));
     await new Promise((r) => setTimeout(r, 10));
-    expect(getSecret).not.toHaveBeenCalled();
+    expect(hasSecret).not.toHaveBeenCalled();
     expect(listProviderModels).not.toHaveBeenCalled();
   });
 
@@ -192,9 +193,9 @@ describe('useProviderModels', () => {
     await waitFor(() => expect(result.current.source).toBe('live'));
     expect(result.current.error).toBeNull();
     expect(result.current.models[0].group).toBe('Recommended');
-    // Sends the API-key config for THIS provider only.
+    // Names THIS provider's saved key; the engine looks it up.
     expect(listProviderModels).toHaveBeenCalledWith(
-      { provider: 'anthropic', auth: { type: 'api_key', api_key: FAKE_KEY } },
+      { provider: 'anthropic', auth: { type: 'stored' } },
       false,
     );
   });
@@ -223,7 +224,7 @@ describe('useProviderModels', () => {
   });
 
   it('does not call the engine when no key is saved', async () => {
-    getSecret.mockResolvedValue(null);
+    hasSecret.mockResolvedValue(false);
     const { result } = renderHook(() => useProviderModels('openrouter', true));
     await waitFor(() => expect(result.current.error).toBe('no API key saved'));
     expect(listProviderModels).not.toHaveBeenCalled();

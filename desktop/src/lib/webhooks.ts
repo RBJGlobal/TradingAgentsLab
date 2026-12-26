@@ -22,10 +22,7 @@
  */
 
 import type { Stance } from './engine-client';
-import { getSecret, setSecret, deleteSecret } from './secrets';
 import { normalizeStance } from './stance';
-
-const STORAGE_KEY = 'webhooks:configs';
 
 export type WebhookKind = 'generic' | 'slack' | 'discord' | 'telegram';
 
@@ -41,7 +38,9 @@ export interface WebhookFilter {
 export interface WebhookConfig {
   id: string;
   name: string;
-  /** Webhook URL. For Telegram this is the bot-API endpoint
+  /** Webhook URL, only when the user has just typed one. Saved URLs are
+   * never sent back to this page (see `url_hint`); saving with an empty URL
+   * keeps the saved one. For Telegram this is the bot-API endpoint
    * (https://api.telegram.org/bot<TOKEN>/sendMessage); the token is in
    * the URL. For Slack/Discord this is the incoming-webhook URL from
    * those products' settings. For generic, anything HTTPS. */
@@ -55,6 +54,10 @@ export interface WebhookConfig {
    * URL-embedded auth). */
   secret?: string;
   filter: WebhookFilter;
+  /** For a saved receiver: its host and the URL's last four characters. */
+  url_hint?: string;
+  /** For a saved receiver: whether it has a signing secret. */
+  has_secret?: boolean;
 }
 
 export const KIND_LABEL: Record<WebhookKind, string> = {
@@ -106,36 +109,46 @@ function migrateFilter(f: Record<string, unknown>): WebhookFilter {
   };
 }
 
+function bridge() {
+  if (!window.tradingAgentsLab?.secrets) {
+    throw new Error('secrets bridge not available — preload not loaded');
+  }
+  return window.tradingAgentsLab.secrets;
+}
+
+function fromMain(list: unknown[]): WebhookConfig[] {
+  return list.filter(isValidConfig).map((c) => ({
+    ...(c as unknown as WebhookConfig),
+    url: '',
+    filter: migrateFilter((c as { filter: Record<string, unknown> }).filter),
+  }));
+}
+
+/** The saved receivers, without their URLs or secrets. */
 export async function loadWebhooks(): Promise<WebhookConfig[]> {
-  const raw = await getSecret(STORAGE_KEY);
-  if (!raw) return [];
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isValidConfig).map((c) => ({
-      ...c,
-      filter: migrateFilter(c.filter as unknown as Record<string, unknown>),
-    }));
+    return fromMain(await bridge().listWebhooks());
   } catch {
     return [];
   }
 }
 
-export async function saveWebhooks(configs: WebhookConfig[]): Promise<void> {
-  if (configs.length === 0) {
-    await deleteSecret(STORAGE_KEY);
-    return;
-  }
-  await setSecret(STORAGE_KEY, JSON.stringify(configs));
+/**
+ * Save the whole list. For a receiver already saved, an empty `url` keeps
+ * the saved URL and an absent `secret` keeps the saved secret ('' clears it).
+ * Returns the list as saved.
+ */
+export async function saveWebhooks(configs: WebhookConfig[]): Promise<WebhookConfig[]> {
+  const out = configs.map(({ url_hint: _h, has_secret: _s, ...rest }) => rest);
+  return fromMain(await bridge().saveWebhooks(out));
 }
 
-function isValidConfig(c: unknown): c is WebhookConfig {
+function isValidConfig(c: unknown): boolean {
   if (!c || typeof c !== 'object') return false;
   const o = c as Record<string, unknown>;
   return (
     typeof o.id === 'string' &&
     typeof o.name === 'string' &&
-    typeof o.url === 'string' &&
     typeof o.kind === 'string' &&
     ['generic', 'slack', 'discord', 'telegram'].includes(o.kind as string) &&
     typeof o.filter === 'object' &&

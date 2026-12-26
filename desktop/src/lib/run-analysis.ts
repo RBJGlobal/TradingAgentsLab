@@ -14,7 +14,9 @@
 
 import {
   PROVIDER_SECRET_KEY,
+  authKindOf,
   listProviderModels,
+  type DataConfig,
   streamDebate,
   type DebateEvent,
   type LLMProvider,
@@ -25,10 +27,10 @@ import {
   CostGuardBlocked,
   reserveCostGuard,
 } from './cost-guard';
-import { getSecret } from './secrets';
+import { hasSecret, hasSecrets } from './secrets';
 import { loadLocalConfig } from './local-llm';
-import { getOpenAICredentialsForRequest } from './oauth';
-import { loadWebhooks, type WebhookConfig } from './webhooks';
+import { prepareOpenAIOAuth } from './oauth';
+import { loadWebhooks } from './webhooks';
 
 export interface RunAnalysisOptions {
   ticker: string;
@@ -95,7 +97,7 @@ export async function runAnalysis(
     const cgModel = providerConfig.model ?? '';
     const reserveReq = {
       model: cgModel,
-      auth_kind: providerConfig.auth.type,
+      auth_kind: authKindOf(providerConfig.auth),
       max_tokens: maxTokens,
       provider: providerConfig.provider,
     };
@@ -118,7 +120,9 @@ export async function runAnalysis(
     }
   }
 
-  const { webhookConfigs, telegramChatIds } = await loadWebhooksForStream();
+  // Saved receivers go from the main process to the engine; this page only
+  // says whether to use them.
+  const useWebhooks = await hasWebhooks();
 
   // Wrap the caller's onEvent so the global tal:session-complete signal
   // fires regardless of caller. StatusStrip's spend pill + History
@@ -139,9 +143,7 @@ export async function runAnalysis(
       provider_config: providerConfig,
       reservation_id: reservationId,
       data_config: dataConfig,
-      webhooks: webhookConfigs.length > 0 ? webhookConfigs : undefined,
-      telegram_chat_ids:
-        Object.keys(telegramChatIds).length > 0 ? telegramChatIds : undefined,
+      webhooks: useWebhooks ? 'stored' : undefined,
     },
     wrappedOnEvent,
     callbacks.onError,
@@ -159,7 +161,7 @@ export async function runAnalysis(
  * Failure is ignored: the reservation then uses the ceiling price.
  */
 async function primeOpenRouterCatalog(providerConfig: ProviderConfig): Promise<void> {
-  if (providerConfig.provider !== 'openrouter' || providerConfig.auth.type !== 'api_key') return;
+  if (providerConfig.provider !== 'openrouter' || authKindOf(providerConfig.auth) !== 'api_key') return;
   try {
     await listProviderModels(providerConfig);
   } catch {
@@ -177,27 +179,20 @@ async function resolveProviderConfig(
   try {
     if (provider === 'openai') {
       if (openaiAuthKind === 'oauth') {
-        const creds = await getOpenAICredentialsForRequest();
-        if (creds) {
+        // Main refreshes the sign-in if needed and hands it to the engine.
+        if (await prepareOpenAIOAuth()) {
           return {
             provider: 'openai',
-            auth: {
-              type: 'oauth',
-              access: creds.access,
-              refresh: creds.refresh,
-              expires: creds.expires,
-              account_id: creds.accountId,
-            },
+            auth: { type: 'stored', kind: 'oauth' },
             model,
             max_tokens: maxTokens,
           };
         }
       }
-      const apiKey = await getSecret(PROVIDER_SECRET_KEY.openai);
-      if (apiKey) {
+      if (await hasSecret(PROVIDER_SECRET_KEY.openai)) {
         return {
           provider: 'openai',
-          auth: { type: 'api_key', api_key: apiKey },
+          auth: { type: 'stored' },
           model,
           max_tokens: maxTokens,
         };
@@ -216,11 +211,10 @@ async function resolveProviderConfig(
       };
     }
 
-    const apiKey = await getSecret(PROVIDER_SECRET_KEY[provider]);
-    if (!apiKey) return undefined;
+    if (!(await hasSecret(PROVIDER_SECRET_KEY[provider]))) return undefined;
     return {
       provider,
-      auth: { type: 'api_key', api_key: apiKey },
+      auth: { type: 'stored' },
       model,
       max_tokens: maxTokens,
     };
@@ -229,16 +223,10 @@ async function resolveProviderConfig(
   }
 }
 
-async function resolveDataConfig(): Promise<
-  { provider: 'alpaca'; key_id: string; secret: string } | undefined
-> {
+async function resolveDataConfig(): Promise<DataConfig | undefined> {
   try {
-    const [keyId, secret] = await Promise.all([
-      getSecret('data:alpaca-key-id'),
-      getSecret('data:alpaca-secret'),
-    ]);
-    if (keyId && secret) {
-      return { provider: 'alpaca', key_id: keyId, secret };
+    if (await hasSecrets(['data:alpaca-key-id', 'data:alpaca-secret'])) {
+      return { provider: 'alpaca', stored: true };
     }
   } catch {
     // safeStorage offline. Fall through to engine's yfinance default.
@@ -246,20 +234,10 @@ async function resolveDataConfig(): Promise<
   return undefined;
 }
 
-async function loadWebhooksForStream(): Promise<{
-  webhookConfigs: WebhookConfig[];
-  telegramChatIds: Record<string, string>;
-}> {
+async function hasWebhooks(): Promise<boolean> {
   try {
-    const configs = await loadWebhooks();
-    const chatIds: Record<string, string> = {};
-    for (const w of configs) {
-      if (w.kind === 'telegram' && w.telegram_chat_id) {
-        chatIds[w.id] = w.telegram_chat_id;
-      }
-    }
-    return { webhookConfigs: configs, telegramChatIds: chatIds };
+    return (await loadWebhooks()).length > 0;
   } catch {
-    return { webhookConfigs: [], telegramChatIds: {} };
+    return false;
   }
 }

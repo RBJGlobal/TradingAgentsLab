@@ -36,10 +36,53 @@ import {
   stripChatArtifacts,
 } from './transcript';
 
-/** Render agent markdown to static HTML with the app's exact settings. */
+/**
+ * Only plain web links survive into an exported file. Anything else
+ * (javascript:, data:, file:, custom schemes, relative paths) is dropped.
+ */
+export function safeHttpUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Policy baked into every exported file: no scripts, no network loads, no
+ * forms, no plugins, no <base> rewrites. Inline styles and the inline
+ * favicon (data:) are the only resources it needs.
+ */
+export const TRANSCRIPT_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; " +
+  "base-uri 'none'; form-action 'none'; object-src 'none'";
+
+/**
+ * Render agent markdown to static HTML with the app's settings, minus
+ * images (a remote image in an exported file would load from the model's
+ * chosen host when the file is opened) and with web-only links.
+ */
 function markdownToHtml(md: string): string {
   return renderToStaticMarkup(
-    <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }]]}>
+    <ReactMarkdown
+      remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
+      urlTransform={(url) => safeHttpUrl(url) ?? ''}
+      components={{
+        img: ({ alt }) => (alt ? <span>{`[image: ${alt}]`}</span> : null),
+        a: ({ href, children }) => {
+          const safe = safeHttpUrl(href);
+          return safe ? (
+            <a href={safe} rel="noreferrer noopener">
+              {children}
+            </a>
+          ) : (
+            <span>{children}</span>
+          );
+        },
+      }}
+    >
       {md}
     </ReactMarkdown>,
   );
@@ -231,8 +274,9 @@ export function buildTranscriptHtml(events: DebateEvent[]): TranscriptHtmlResult
     parts.push('<ul class="news">');
     for (const h of news.headlines) {
       const meta = [h.publisher, h.pub_date].filter(Boolean).join(' · ');
-      const label = h.url
-        ? `<a href="${esc(h.url)}" rel="noreferrer noopener">${esc(h.title)}</a>`
+      const href = safeHttpUrl(h.url);
+      const label = href
+        ? `<a href="${esc(href)}" rel="noreferrer noopener">${esc(h.title)}</a>`
         : esc(h.title);
       parts.push(`<li>${label}${meta ? ` <span class="src">(${esc(meta)})</span>` : ''}</li>`);
     }
@@ -259,6 +303,7 @@ export function buildTranscriptHtml(events: DebateEvent[]): TranscriptHtmlResult
     '<html lang="en">',
     '<head>',
     '<meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${TRANSCRIPT_CSP}">`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${esc(title)}</title>`,
     `<link rel="icon" type="image/png" href="${TRANSCRIPT_FAVICON_DATA_URI}">`,

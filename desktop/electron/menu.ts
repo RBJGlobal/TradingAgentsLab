@@ -5,6 +5,7 @@ import {
   MenuItemConstructorOptions,
   shell,
 } from 'electron';
+import { isPackagedApp } from './release-build';
 
 /** Routes the renderer hash router knows about. */
 type Route = 'analyze' | 'watchlist' | 'history' | 'settings';
@@ -89,7 +90,10 @@ function buildMenu(getWin: () => BrowserWindow | null): Menu {
     submenu: [
       { role: 'reload' },
       { role: 'forceReload' },
-      { role: 'toggleDevTools' },
+      // Development builds only.
+      ...(isPackagedApp()
+        ? []
+        : [{ role: 'toggleDevTools' } satisfies MenuItemConstructorOptions]),
       { type: 'separator' },
       { role: 'resetZoom' },
       { role: 'zoomIn' },
@@ -116,12 +120,11 @@ function buildMenu(getWin: () => BrowserWindow | null): Menu {
     submenu: [
       {
         label: 'Check for Updates…',
-        click: () => {
-          const w = getWin();
-          if (w && !w.isDestroyed()) {
-            w.webContents.send('menu:check-upstream');
-          }
-        },
+        // Opens Settings, where the Updates section checks for and installs
+        // app updates. (This item used to compare the source checkout with
+        // the upstream open-source repository, which says nothing about the
+        // installed app.)
+        click: () => navTo(getWin(), 'settings'),
       },
       { type: 'separator' },
       {

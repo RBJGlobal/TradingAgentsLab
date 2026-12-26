@@ -29,7 +29,12 @@ const app = { isPackaged: true, getVersion: () => '1.1.6', getPath: () => '/fake
 vi.mock('electron', () => ({
   app,
   dialog: { showMessageBox: vi.fn(() => Promise.resolve({ response: 0 })) },
-  ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => handlers.set(ch, fn) },
+  // Called as the app's own page; the sender guard itself is covered in security.test.ts.
+  ipcMain: {
+    handle: (ch: string, fn: (...a: unknown[]) => unknown) =>
+      handlers.set(ch, (...a: unknown[]) => fn({ senderFrame: { url: 'app://trusted', parent: null } }, ...a)),
+    on: () => undefined,
+  },
   BrowserWindow: class {},
 }));
 vi.mock('electron-updater', () => ({ default: { autoUpdater: fakeUpdater } }));
@@ -46,6 +51,7 @@ const win = {
 
 async function register() {
   vi.resetModules();
+  (await import('../../electron/guarded-ipc')).setTrustedUrlCheck((u) => u === 'app://trusted');
   const mod = await import('../../electron/updater');
   mod.registerUpdater(() => win as never);
   return mod;
@@ -122,5 +128,28 @@ describe('registerUpdater', () => {
     expect(removeId).not.toHaveBeenCalled();
     expect(sent.at(-1)?.payload.state).toBe('unavailable');
     expect(await handlers.get('updates:get-state')!()).toMatchObject({ checksUnavailable: true });
+  });
+});
+
+describe('a release build that Electron does not see as packaged', () => {
+  it('still checks for updates, from the bundled feed file', async () => {
+    harden.mockReturnValue({ ok: true, applied: { id: true, rollout: true, headers: true }, missing: [] });
+    app.isPackaged = false;
+    vi.stubGlobal('__TAL_RELEASE_BUILD__', true);
+    const proc = process as { resourcesPath?: string };
+    proc.resourcesPath = '/Applications/X.app/Contents/Resources';
+    try {
+      await register();
+      const u = fakeUpdater as unknown as { forceDevUpdateConfig?: boolean; updateConfigPath?: string };
+      expect(u.forceDevUpdateConfig).toBe(true);
+      expect(u.updateConfigPath).toBe('/Applications/X.app/Contents/Resources/app-update.yml');
+      expect(fakeUpdater.checkForUpdates).toHaveBeenCalled();
+    } finally {
+      app.isPackaged = true;
+      delete proc.resourcesPath;
+      vi.unstubAllGlobals();
+      delete (fakeUpdater as Record<string, unknown>).forceDevUpdateConfig;
+      delete (fakeUpdater as Record<string, unknown>).updateConfigPath;
+    }
   });
 });

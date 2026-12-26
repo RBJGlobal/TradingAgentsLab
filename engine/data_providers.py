@@ -715,6 +715,9 @@ async def probe_alpaca_keys(
       - "missing":     one or both keys are empty.
     Key values never appear in the result or in the log line.
     """
+    from . import redact as _redact
+
+    _redact.register(key_id, secret)
     key_id = (key_id or "").strip()
     secret = (secret or "").strip()
     if not key_id or not secret:
@@ -785,10 +788,20 @@ def provider_from_data_config(
         return None
     provider = (data_config.get("provider") or "").lower().strip()
     if provider == "alpaca":
-        key_id = (data_config.get("key_id") or "").strip()
-        secret = (data_config.get("secret") or "").strip()
+        if data_config.get("stored"):
+            # The keys saved in the app, pushed by the main process.
+            from .secret_store import store as _store
+
+            saved = _store.alpaca()
+            key_id, secret = saved if saved else ("", "")
+        else:
+            key_id = (data_config.get("key_id") or "").strip()
+            secret = (data_config.get("secret") or "").strip()
         if not key_id or not secret:
             return None
+        from . import redact as _redact
+
+        _redact.register(key_id, secret)
         try:
             return AlpacaProvider(key_id=key_id, secret=secret)
         except Exception:  # noqa: BLE001

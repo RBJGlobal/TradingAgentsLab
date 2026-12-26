@@ -21,11 +21,14 @@
  * first release (Phase 7c.5). This module wires + guards it; it is a safe no-op
  * until a feed with releases exists.
  */
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import path from 'node:path';
+import { app, BrowserWindow, dialog } from 'electron';
+import { ipc } from './guarded-ipc';
 import electronUpdater from 'electron-updater';
 import { getAutoUpdate, setAutoUpdate } from './prefs';
 import { hardenUpdaterPrivacy } from './updater-privacy';
 import { removeLeftoverUpdaterIdFile } from './updater-id-file';
+import { isPackagedApp } from './release-build';
 
 const { autoUpdater } = electronUpdater;
 
@@ -59,6 +62,18 @@ export function registerUpdater(getWindow: () => BrowserWindow | null): void {
   // First, before any other updater setting or check: take the per-install ID
   // out of every update request. If that does not hold, no update traffic runs.
   const privacy = hardenUpdaterPrivacy(autoUpdater);
+  // A release build keeps receiving updates even when Electron does not see
+  // it as packaged (a renamed executable): point the updater at the bundled
+  // feed file explicitly.
+  const packaged = isPackagedApp();
+  if (packaged && !app.isPackaged) {
+    try {
+      autoUpdater.updateConfigPath = path.join(process.resourcesPath, 'app-update.yml');
+      autoUpdater.forceDevUpdateConfig = true;
+    } catch {
+      // Checks then stay off, as before.
+    }
+  }
   let checksUnavailable = !privacy.ok;
   const why = [...privacy.missing];
   try {
@@ -72,7 +87,7 @@ export function registerUpdater(getWindow: () => BrowserWindow | null): void {
   }
   if (checksUnavailable) {
     console.warn(`[updater] update checks refused: ${why.join('; ')}`);
-  } else if (app.isPackaged) {
+  } else if (packaged) {
     // An older build may have left the ID file; it is never read now, but a
     // downgrade would send it again, so remove it.
     removeLeftoverUpdaterIdFile(app.getPath('userData'));
@@ -114,17 +129,17 @@ export function registerUpdater(getWindow: () => BrowserWindow | null): void {
     send('error', { message: String(err?.message ?? err) }),
   );
 
-  ipcMain.handle('updates:get-state', () => ({
+  ipc.handle('updates:get-state', () => ({
     autoUpdate: getAutoUpdate(),
     currentVersion: app.getVersion(),
-    supported: app.isPackaged,
+    supported: packaged,
     checksUnavailable,
   }));
-  ipcMain.handle('updates:set-auto', (_e, enabled: boolean) =>
+  ipc.handle('updates:set-auto', (_e, enabled: boolean) =>
     setAutoUpdate(Boolean(enabled)),
   );
-  ipcMain.handle('updates:check', async () => {
-    if (!app.isPackaged) {
+  ipc.handle('updates:check', async () => {
+    if (!packaged) {
       send('dev');
       return { ok: false, reason: 'dev' };
     }
@@ -140,7 +155,7 @@ export function registerUpdater(getWindow: () => BrowserWindow | null): void {
       return { ok: false };
     }
   });
-  ipcMain.handle('updates:install', () => {
+  ipc.handle('updates:install', () => {
     // The reliable install path: quitAndInstall quits the app, applies the
     // downloaded update, and relaunches. The generic in-app Restart / Shut down
     // do NOT apply an update (only a true quit triggers autoInstallOnAppQuit),
@@ -155,9 +170,9 @@ export function registerUpdater(getWindow: () => BrowserWindow | null): void {
   // Auto-check on launch AND periodically, when packaged and not opted out.
   // (Checking only at launch means a long-running app never notices updates.)
   // autoDownload pulls it in the background; update-downloaded pops the prompt.
-  if (app.isPackaged && checksUnavailable) {
+  if (packaged && checksUnavailable) {
     refuse();
-  } else if (app.isPackaged) {
+  } else if (packaged) {
     const check = () => {
       if (!getAutoUpdate()) return;
       autoUpdater

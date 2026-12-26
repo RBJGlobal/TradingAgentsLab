@@ -92,7 +92,10 @@ CREATE TABLE IF NOT EXISTS cost_reservations (
     auth_kind TEXT NOT NULL,
     override INTEGER NOT NULL DEFAULT 0,
     finalized INTEGER NOT NULL DEFAULT 0,
-    finalized_cost_usd REAL
+    finalized_cost_usd REAL,
+    provider TEXT,
+    claimed INTEGER NOT NULL DEFAULT 0,
+    unrecorded INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS cost_reservations_finalized_idx
@@ -322,6 +325,7 @@ def initialize() -> None:
     _db_path.parent.mkdir(parents=True, exist_ok=True)
     with _connect() as conn:
         conn.executescript(_SCHEMA_DDL)
+        _migrate_reservation_columns(conn)
         conn.execute(_SEED_CONFIG_SQL, (_iso(_utcnow()),))
         # Sweep any reservations that expired while the engine was down.
         _sweep_expired_reservations(conn)
@@ -468,10 +472,10 @@ def reserve(
             """
             INSERT INTO cost_reservations (
                 id, created_at, expires_at, est_cost_usd, auth_kind,
-                override, finalized, finalized_cost_usd
-            ) VALUES (?, ?, ?, ?, ?, ?, 0, NULL)
+                override, finalized, finalized_cost_usd, provider, claimed
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, 0)
             """,
-            (rid, _iso(now), _iso(expires), est, auth_kind, 1 if override else 0),
+            (rid, _iso(now), _iso(expires), est, auth_kind, 1 if override else 0, provider),
         )
         conn.commit()
     return ReserveResult(
@@ -483,12 +487,63 @@ def reserve(
     )
 
 
-def finalize_reservation(reservation_id: str, *, actual_cost_usd: float) -> bool:
+def claim_reservation(
+    reservation_id: str,
+    *,
+    model: str,
+    auth_kind: str,
+    max_tokens: int,
+    provider: Optional[str] = None,
+) -> bool:
+    """Bind a caller-supplied reservation to the run that is about to start.
+
+    Succeeds (once) only when the reservation exists, is not finalized,
+    expired or already claimed, was made for the same provider and auth
+    kind, and its reserved amount covers this run's worst-case estimate.
+    Any other id is refused, and the caller must reserve afresh so the caps
+    are checked for this run.
+    """
+    if not reservation_id or not isinstance(reservation_id, str):
+        return False
+    initialize()
+    needed = worst_case_reservation(
+        model=model, auth_kind=auth_kind, max_tokens=max_tokens, provider=provider
+    )
+    with _connect() as conn:
+        _sweep_expired_reservations(conn)
+        cur = conn.execute(
+            """
+            UPDATE cost_reservations SET claimed = 1
+            WHERE id = ? AND finalized = 0 AND claimed = 0
+              AND expires_at > ? AND auth_kind = ?
+              AND provider IS ? AND est_cost_usd >= ?
+            """,
+            (reservation_id, _iso(_utcnow()), auth_kind, provider, needed - 1e-9),
+        )
+        conn.commit()
+        return cur.rowcount == 1
+
+
+def finalize_reservation(
+    reservation_id: str,
+    *,
+    actual_cost_usd: float,
+    unrecorded: bool = False,
+) -> bool:
     """Mark a reservation as finalized with the real cost.
 
-    Idempotent — calling twice is fine. Returns True if a row was updated,
-    False if the reservation_id was unknown (which is logged but not raised
-    so live_debate's finally block is robust to weird states).
+    `unrecorded=True` means "no session row will carry this cost" (a run that
+    ended without session.complete: an error, a stop, a disconnect). The
+    finalized cost then counts toward the caps by itself (see
+    `_compute_spend`). A completed run passes False because its `sessions`
+    row already carries the cost.
+
+    Idempotent: only a row whose cost is still unset is updated, so a second
+    call is a no-op. That condition (rather than `finalized = 0`) also lets a
+    run that outlived its TTL, and was swept to finalized with no cost, still
+    record what it really spent. Returns True if a row was updated, False if
+    the reservation_id was unknown or already settled (logged, not raised, so
+    live_debate's finally block is robust to weird states).
     """
     if not reservation_id:
         return False
@@ -498,10 +553,10 @@ def finalize_reservation(reservation_id: str, *, actual_cost_usd: float) -> bool
             cur = conn.execute(
                 """
                 UPDATE cost_reservations
-                SET finalized = 1, finalized_cost_usd = ?
-                WHERE id = ? AND finalized = 0
+                SET finalized = 1, finalized_cost_usd = ?, unrecorded = ?
+                WHERE id = ? AND finalized_cost_usd IS NULL
                 """,
-                (max(0.0, float(actual_cost_usd)), reservation_id),
+                (max(0.0, float(actual_cost_usd)), 1 if unrecorded else 0, reservation_id),
             )
             conn.commit()
             return cur.rowcount > 0
@@ -527,6 +582,21 @@ def _row_to_config(row: sqlite3.Row) -> CostGuardConfig:
     )
 
 
+def _migrate_reservation_columns(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after the first release to an existing table."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(cost_reservations)")}
+    if "provider" not in cols:
+        conn.execute("ALTER TABLE cost_reservations ADD COLUMN provider TEXT")
+    if "claimed" not in cols:
+        conn.execute(
+            "ALTER TABLE cost_reservations ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0"
+        )
+    if "unrecorded" not in cols:
+        conn.execute(
+            "ALTER TABLE cost_reservations ADD COLUMN unrecorded INTEGER NOT NULL DEFAULT 0"
+        )
+
+
 def _sweep_expired_reservations(conn: sqlite3.Connection) -> int:
     """Mark reservations finalized whose expires_at is in the past.
 
@@ -541,7 +611,9 @@ def _sweep_expired_reservations(conn: sqlite3.Connection) -> int:
 
 
 def _compute_spend(conn: sqlite3.Connection) -> SpendState:
-    """Aggregate completed-session cost + active-reservation cost per window.
+    """Aggregate spend per window: completed sessions, live reservations at
+    their estimate, and the real cost of runs that ended without a session
+    row (finalized with `unrecorded=1`).
 
     OAuth sessions are excluded from the cost sums (they're $0). Session
     counts include all live sessions regardless of auth_kind so the rate
@@ -583,6 +655,26 @@ def _compute_spend(conn: sqlite3.Connection) -> SpendState:
         ).fetchone()
         return float(row[0])
 
+    def aborted_cost(since: str) -> float:
+        # A run that ended without session.complete writes no sessions row,
+        # so its real (partial) cost lives only on the finalized reservation.
+        row = conn.execute(
+            """
+            SELECT COALESCE(SUM(finalized_cost_usd), 0)
+            FROM cost_reservations
+            WHERE finalized = 1
+              AND unrecorded = 1
+              AND finalized_cost_usd IS NOT NULL
+              AND auth_kind = 'api_key'
+              AND created_at >= ?
+            """,
+            (since,),
+        ).fetchone()
+        return float(row[0])
+
+    def usd(since: str) -> float:
+        return round(cost_sum(since) + reserved_cost(since) + aborted_cost(since), 6)
+
     def session_count(since: str) -> int:
         row = conn.execute(
             "SELECT COUNT(*) FROM sessions WHERE live = 1 AND created_at >= ?",
@@ -601,9 +693,9 @@ def _compute_spend(conn: sqlite3.Connection) -> SpendState:
         return int(row[0])
 
     return SpendState(
-        daily_usd=round(cost_sum(day_start) + reserved_cost(day_start), 6),
-        weekly_usd=round(cost_sum(week_start) + reserved_cost(week_start), 6),
-        monthly_usd=round(cost_sum(month_start) + reserved_cost(month_start), 6),
+        daily_usd=usd(day_start),
+        weekly_usd=usd(week_start),
+        monthly_usd=usd(month_start),
         sessions_today=session_count(day_start) + reserved_count(day_start),
     )
 

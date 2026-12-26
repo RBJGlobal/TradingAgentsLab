@@ -117,6 +117,47 @@ export function stripChatArtifacts(content: string): string {
   return kept.length > 0 ? kept : content;
 }
 
+/**
+ * Model text for the Markdown export, without anything a Markdown viewer
+ * would load on opening the file: images become "[image: alt]", HTML tags
+ * are dropped and every other "<" is written as "&lt;", so no tag can form,
+ * however it is split or padded. Links stay (they need a click), but only http(s) ones.
+ */
+export function withoutRemoteMedia(text: string): string {
+  const imageLabel = (alt: string) => {
+    const a = alt.replace(/[[\]]/g, '').trim();
+    return a ? `[image: ${a}]` : '[image]';
+  };
+  return (
+    text
+      // Reference definitions ("[label]: url"): they feed both images and
+      // links, so drop them all; reference links then read as plain text.
+      .replace(/^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm, '')
+      // Inline images, alt text with one level of nested brackets, URL with
+      // one level of parentheses.
+      .replace(/!\[((?:[^[\]\n]|\[[^\]\n]*\])*)\]\((?:[^()\n]|\([^)\n]*\))*\)/g, (_m, alt: string) => imageLabel(alt))
+      // Reference and shortcut images: ![alt][ref], ![alt][], ![alt]
+      .replace(/!\[((?:[^[\]\n]|\[[^\]\n]*\])*)\](?:\[[^\]\n]*\])?/g, (_m, alt: string) => imageLabel(alt))
+      // Raw HTML tags, across lines and of any length, are dropped; any
+      // "<" left after that is escaped, so no tag can form at all.
+      .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+      .replace(/</g, '&lt;')
+      // Inline links that are not http(s): keep the text.
+      .replace(/\]\(\s*(?!https?:\/\/)[a-zA-Z][a-zA-Z0-9+.-]*:(?:[^()\n]|\([^)\n]*\))*\)/g, ']')
+      // Any "![" left can no longer start an image.
+      .replace(/!+\[/g, '[')
+  );
+}
+
+/** A data field (headline, publisher, date, source) as plain text: no
+ * images, tags or Markdown brackets. */
+function headlineText(v: string | null | undefined): string {
+  return withoutRemoteMedia(String(v ?? ''))
+    .replace(/[[\]()!]/g, (c) => `\\${c}`)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function groupByPhase(events: DebateEvent[]): PhaseGroup[] {
   const groups: PhaseGroup[] = [];
   for (const ev of events) {
@@ -142,7 +183,7 @@ export function buildTranscriptMarkdown(events: DebateEvent[]): string {
 
   const lines: string[] = [];
   const header = start
-    ? `# TradingAgentsLab: ${start.ticker} · ${start.trade_date}`
+    ? `# TradingAgentsLab: ${headlineText(start.ticker)} · ${headlineText(start.trade_date)}`
     : '# TradingAgentsLab: debate transcript';
   lines.push(header, '');
   lines.push(`_Generated ${new Date().toISOString()}_`, '');
@@ -165,7 +206,7 @@ export function buildTranscriptMarkdown(events: DebateEvent[]): string {
       facts.push(`risk ${riskLabel(decision.risk_level).toLowerCase()}`);
     }
     lines.push(facts.join(' · '), '');
-    lines.push(decision.reasoning, '');
+    lines.push(withoutRemoteMedia(decision.reasoning), '');
     lines.push(
       '_Analytical output of a simulated research committee, not a recommendation. Any investment decision is yours alone._',
       '',
@@ -180,7 +221,7 @@ export function buildTranscriptMarkdown(events: DebateEvent[]): string {
     lines.push(`- Range: ${summary.period_low.toFixed(2)} to ${summary.period_high.toFixed(2)}`);
     lines.push(`- Avg daily volume: ${Math.round(summary.avg_volume).toLocaleString()}`);
     lines.push(`- Sessions: ${summary.sessions}`);
-    lines.push(`- Source: ${summary.source} · as of ${summary.as_of}`);
+    lines.push(`- Source: ${headlineText(summary.source)} · as of ${headlineText(summary.as_of)}`);
     lines.push('');
   }
 
@@ -188,8 +229,10 @@ export function buildTranscriptMarkdown(events: DebateEvent[]): string {
   if (news && news.headlines.length > 0) {
     lines.push('## News headlines', '');
     for (const h of news.headlines) {
-      const meta = [h.publisher, h.pub_date].filter(Boolean).join(' · ');
-      const heading = h.url ? `- [${h.title}](${h.url})` : `- ${h.title}`;
+      const meta = [headlineText(h.publisher), headlineText(h.pub_date)].filter(Boolean).join(' · ');
+      const safeUrl = h.url && /^https?:\/\/[^\s()<>]+$/i.test(h.url) ? h.url : '';
+      const title = headlineText(h.title);
+      const heading = safeUrl ? `- [${title}](${safeUrl})` : `- ${title}`;
       lines.push(meta ? `${heading} _(${meta})_` : heading);
     }
     lines.push('');
@@ -199,7 +242,7 @@ export function buildTranscriptMarkdown(events: DebateEvent[]): string {
     lines.push(`## ${PHASE_LABEL[group.phase] ?? group.phase}`, '');
     for (const msg of group.messages) {
       lines.push(`### ${msg.agent}`, '');
-      lines.push(stripChatArtifacts(msg.content), '');
+      lines.push(withoutRemoteMedia(stripChatArtifacts(msg.content)), '');
     }
   }
 
