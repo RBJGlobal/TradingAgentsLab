@@ -68,7 +68,9 @@ export function debugSwitchIn(
 
 /** The refused switch as safe display text: letters, digits and dashes only. */
 export function switchLabel(name: string): string {
-  return name.replace(/[^A-Za-z0-9-]/g, '').slice(0, 48) || 'an option';
+  const label = name.replace(/[^A-Za-z0-9-]/g, '').slice(0, 48);
+  // A one-letter option is written with one dash.
+  return (/^--[A-Za-z0-9]$/.test(label) ? label.slice(1) : label) || 'an option';
 }
 
 type Spawn = (cmd: string, args: string[], opts: { detached: boolean; stdio: 'ignore' }) => { unref: () => void };

@@ -56,6 +56,7 @@ describe('system arguments and the refusal message', () => {
 
   it('shows only a sanitized option name, through osascript arguments', () => {
     expect(switchLabel('--js-flags"; do shell script "x')).toBe('--js-flagsdoshellscriptx');
+    expect(switchLabel('--e')).toBe('-e');
     const spawn = vi.fn(() => ({ unref: vi.fn() }));
     explainRefusal('Test App', '--inspect', spawn);
     const [cmd, args, opts] = spawn.mock.calls[0] as unknown as [string, string[], object];

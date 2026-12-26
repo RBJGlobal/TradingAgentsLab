@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, session, shell, type MessageBoxOptions } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +76,7 @@ app.setName('Trading Agents Lab');
 // A failed signature check means this copy of the app was changed after it
 // was built; say so plainly instead of showing only a generic engine error.
 onSignatureFailure(() => {
-  void dialog.showMessageBox({
+  showOnWindow({
     type: 'error',
     message: 'Trading Agents Lab cannot run analyses',
     detail: 'This copy of the app is damaged or modified. Please reinstall it from tradingagentslab.ai.',
@@ -108,6 +108,13 @@ const ICON_PNG_PATH = path.join(process.env.APP_ROOT, 'build', 'icon.png');
 // so the two stay in sync if regenerated.
 
 let win: BrowserWindow | null = null;
+
+/** Show a message as a sheet on the app's window. A message without a window
+ * holds up the main process until it is answered; a sheet does not. */
+function showOnWindow(options: MessageBoxOptions): void {
+  if (win && !win.isDestroyed()) void dialog.showMessageBox(win, options);
+  else app.once('browser-window-created', (_event, created) => void dialog.showMessageBox(created, options));
+}
 
 async function createWindow() {
   const saved = await loadWindowState();

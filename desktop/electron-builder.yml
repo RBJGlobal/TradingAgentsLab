@@ -49,6 +49,9 @@ mac:
   minimumSystemVersion: "13.0"
   hardenedRuntime: true
   gatekeeperAssess: false
+  extendInfo:
+    # The macOS updater refuses to install a version older than this one.
+    ElectronSquirrelPreventDowngrades: true
   # App + Electron helpers: what V8 needs. The frozen engine gets its own
   # set (entitlements.engine.plist) on Contents/Resources/engine only, by the
   # sign hook. Neither turns library validation off.
