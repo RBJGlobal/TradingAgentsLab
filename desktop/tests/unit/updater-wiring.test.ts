@@ -130,3 +130,26 @@ describe('registerUpdater', () => {
     expect(await handlers.get('updates:get-state')!()).toMatchObject({ checksUnavailable: true });
   });
 });
+
+describe('a release build that Electron does not see as packaged', () => {
+  it('still checks for updates, from the bundled feed file', async () => {
+    harden.mockReturnValue({ ok: true, applied: { id: true, rollout: true, headers: true }, missing: [] });
+    app.isPackaged = false;
+    vi.stubGlobal('__TAL_RELEASE_BUILD__', true);
+    const proc = process as { resourcesPath?: string };
+    proc.resourcesPath = '/Applications/X.app/Contents/Resources';
+    try {
+      await register();
+      const u = fakeUpdater as unknown as { forceDevUpdateConfig?: boolean; updateConfigPath?: string };
+      expect(u.forceDevUpdateConfig).toBe(true);
+      expect(u.updateConfigPath).toBe('/Applications/X.app/Contents/Resources/app-update.yml');
+      expect(fakeUpdater.checkForUpdates).toHaveBeenCalled();
+    } finally {
+      app.isPackaged = true;
+      delete proc.resourcesPath;
+      vi.unstubAllGlobals();
+      delete (fakeUpdater as Record<string, unknown>).forceDevUpdateConfig;
+      delete (fakeUpdater as Record<string, unknown>).updateConfigPath;
+    }
+  });
+});
