@@ -64,4 +64,5 @@ if [ ! -x "dist/tal-engine/tal-engine" ]; then
   echo "[build-engine] FAILED: dist/tal-engine/tal-engine missing" >&2
   exit 1
 fi
+engine/.venv/bin/python tools/check-engine-bundle.py dist/tal-engine
 echo "[build-engine] done -> dist/tal-engine/ ($(du -sh dist/tal-engine | cut -f1))"
