@@ -83,6 +83,9 @@ def main() -> None:
     from .redact import RedactingStream
 
     sys.stderr = RedactingStream(sys.stderr)
+    from .private_files import use_private_umask
+
+    use_private_umask()
     token = _dev_override("TAL_ENGINE_TOKEN") or secrets.token_urlsafe(24)
     port = _pick_port()
 

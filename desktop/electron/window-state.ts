@@ -21,6 +21,7 @@
 import { app, screen } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { PRIVATE_FILE } from './private-files';
 
 export interface WindowBounds {
   x?: number;
@@ -58,7 +59,7 @@ export async function loadWindowState(): Promise<WindowBounds | null> {
 
 export async function saveWindowState(bounds: WindowBounds): Promise<void> {
   try {
-    await fs.writeFile(storePath(), JSON.stringify(bounds), 'utf8');
+    await fs.writeFile(storePath(), JSON.stringify(bounds), PRIVATE_FILE);
   } catch {
     // Best-effort. A failed save just means next launch uses defaults.
   }

@@ -48,6 +48,9 @@ export default defineConfig({
           define: {
             __TAL_RELEASE_BUILD__: JSON.stringify(releaseBuild),
             __TAL_SIGNING_TEAM__: JSON.stringify(signingTeam),
+            // The sign-in callback listens on this Mac only, whatever the
+            // environment says.
+            'process.env.PI_OAUTH_CALLBACK_HOST': JSON.stringify('127.0.0.1'),
           },
           plugins: [releaseMarker],
         },

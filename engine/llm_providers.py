@@ -15,11 +15,11 @@ adapter for runtimes like Ollama and LM Studio; the base_url comes from
 the renderer at session time so any localhost runtime works.
 
 Cost rates are local approximations refreshed manually. They are budgeting
-hints for the founder, never billing records — providers update prices
+hints, never billing records — providers update prices
 quarterly and this table will drift. **Subscription-billed routes
 (OpenAI Codex / OAuth) are NOT per-token billed**; the engine's logged
-cost estimate overstates true cost for OAuth sessions. The founder's
-billing dashboard is the source of truth.
+cost estimate overstates true cost for OAuth sessions. The
+provider's billing dashboard is the source of truth.
 """
 
 from __future__ import annotations
@@ -1127,8 +1127,8 @@ class OpenAICodexAdapter:
 
     OAuth tokens issued by `loginOpenAICodex` are NOT API tokens. Attaching
     them as `Authorization: Bearer …` to the standard `/v1/chat/completions`
-    endpoint hits the user's API quota, not their subscription (founder
-    smoke-tested this 2026-05-09 and got `insufficient_quota` 429).
+    endpoint hits the user's API quota, not their subscription (tested:
+    it returns `insufficient_quota` 429).
 
     Subscription routing requires a different endpoint:
 
@@ -1150,11 +1150,11 @@ class OpenAICodexAdapter:
     directly from `openai-codex-responses.js` `buildBaseCodexHeaders` and
     `buildRequestBody`.
 
-    Cost note: when a session runs through this adapter, the founder is
+    Cost note: when a session runs through this adapter, the user is
     NOT being billed per-token — the cost is amortized into their ChatGPT
     subscription. The cost-estimate the engine logs on session.complete is
     technically wrong-direction (overstates) for OAuth runs. We don't try
-    to "fix" that with a $0 calculation; the founder's billing dashboard
+    to "fix" that with a $0 calculation; the provider's billing dashboard
     is the source of truth.
     """
 

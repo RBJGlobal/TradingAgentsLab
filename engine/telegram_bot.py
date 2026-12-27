@@ -1,6 +1,6 @@
 """Phase 8c: bidirectional Telegram bot for ad-hoc Diligence runs.
 
-Architecture (verified with Clawless Advisor 2026-05-17):
+Architecture:
 
 - Bot connects OUTBOUND to Telegram via `getUpdates` long-polling. Telegram
   queues incoming messages, this module pulls them. No open ports on the

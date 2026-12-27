@@ -17,19 +17,23 @@ describe('release build', () => {
     if (existsSync(marker)) renameSync(marker, backup);
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const hook = require(path.join(root, 'build', 'require-release-build.cjs'));
-    await expect(hook.default()).rejects.toThrow(/release build/);
+    const context = {
+      packager: { config: {} as { releaseInfo?: unknown }, platformSpecificBuildOptions: { minimumSystemVersion: '13.0' } },
+    };
+    await expect(hook.default(context)).rejects.toThrow(/release build/);
     mkdirSync(path.dirname(marker), { recursive: true });
     writeFileSync(marker, 'release build test\n');
-    await expect(hook.default()).rejects.toThrow(/release build/);
+    await expect(hook.default(context)).rejects.toThrow(/release build/);
     const main = path.join(root, 'dist-electron', 'main.js');
     if (!existsSync(main)) writeFileSync(main, '// test\n');
     const { createHash } = await import('node:crypto');
     const { readFileSync } = await import('node:fs');
     const hash = createHash('sha256').update(readFileSync(main)).digest('hex');
     writeFileSync(marker, `release build test main.js ${'0'.repeat(64)}\n`);
-    await expect(hook.default()).rejects.toThrow(/release build/);
+    await expect(hook.default(context)).rejects.toThrow(/release build/);
     writeFileSync(marker, `release build test main.js ${hash}\n`);
-    await expect(hook.default()).resolves.toBeUndefined();
+    await expect(hook.default(context)).resolves.toBeUndefined();
+    expect(context.packager.config.releaseInfo).toEqual({ minimumSystemVersion: '22.0.0' });
   });
 
   it('electron-builder runs the hook and every packaging script builds a release', async () => {

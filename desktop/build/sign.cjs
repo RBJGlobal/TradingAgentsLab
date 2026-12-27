@@ -64,14 +64,42 @@ function signedTeamOf(app) {
   return (/^TeamIdentifier=([A-Z0-9]{10})$/m.exec(String(res.stderr || '')) || [])[1] || '';
 }
 
+const FUSE_MARKER = Buffer.from('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX');
+// In order: run as Node 0, cookie encryption 1, NODE_OPTIONS 0, inspect
+// switches 0, asar integrity 1, only the asar 1, browser V8 snapshot 0,
+// file protocol privileges 1, wasm trap handlers 1 (Electron's default).
+const EXPECTED_FUSES = '010011011';
+
+/** Every fuse in the Electron binary, including ones @electron/fuses has no name for. */
+function fuseWire(binary) {
+  const at = binary.indexOf(FUSE_MARKER);
+  if (at < 0 || binary.indexOf(FUSE_MARKER, at + 1) >= 0) throw new Error('Cannot read the Electron fuses.');
+  const start = at + FUSE_MARKER.length;
+  return binary.subarray(start + 2, start + 2 + binary[start + 1]).toString('latin1');
+}
+
+function checkFuses(wire) {
+  if (wire !== EXPECTED_FUSES) {
+    throw new Error(`The Electron fuses are ${wire}, expected ${EXPECTED_FUSES}. A new Electron may have added one: review it first.`);
+  }
+}
+
+function shippedFuses(app) {
+  return fuseWire(fs.readFileSync(path.join(
+    app, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework')));
+}
+
 module.exports = async function sign(opts) {
   const { signAsync } = await import('@electron/osx-sign');
   await signAsync(withEngineEntitlements(opts));
   const baked = bakedTeam();
   checkTeam(baked, signedTeamOf(opts.app));
   checkShippedTeam(shippedMain(opts.app), baked);
+  checkFuses(shippedFuses(opts.app));
 };
 module.exports.withEngineEntitlements = withEngineEntitlements;
 module.exports.checkTeam = checkTeam;
+module.exports.fuseWire = fuseWire;
+module.exports.checkFuses = checkFuses;
 module.exports.bakedTeam = bakedTeam;
 module.exports.checkShippedTeam = checkShippedTeam;

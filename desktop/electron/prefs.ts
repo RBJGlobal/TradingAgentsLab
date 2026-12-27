@@ -7,6 +7,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PRIVATE_FILE } from './private-files';
 
 export interface Prefs {
   /** Whether the app checks for updates on its own (default on). */
@@ -34,7 +35,7 @@ function writePrefs(p: Prefs): void {
     const target = prefsPath();
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(p), 'utf8');
+    fs.writeFileSync(tmp, JSON.stringify(p), PRIVATE_FILE);
     fs.renameSync(tmp, target);
   } catch {
     // Best-effort: a failed write just means the toggle reverts next launch.

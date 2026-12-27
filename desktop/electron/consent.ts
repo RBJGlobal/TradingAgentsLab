@@ -13,6 +13,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PRIVATE_FILE } from './private-files';
 
 /** Bump when the agreement copy materially changes -> everyone re-consents. */
 export const CONSENT_VERSION = 1;
@@ -54,7 +55,7 @@ export function recordConsent(): ConsentRecord {
     const target = consentPath();
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(record), 'utf8');
+    fs.writeFileSync(tmp, JSON.stringify(record), PRIVATE_FILE);
     fs.renameSync(tmp, target);
   } catch {
     // Best-effort: a failed write just means the user is re-prompted next launch.

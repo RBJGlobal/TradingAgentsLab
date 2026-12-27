@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { debugSwitchIn, explainRefusal, switchLabel } from '../../electron/debug-switches';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import {
+  debugSwitchIn,
+  explainRefusal,
+  explainVariableRefusal,
+  launchVariableIn,
+  switchLabel,
+} from '../../electron/debug-switches';
 
 describe('debugSwitchIn', () => {
   it('finds the Chromium and Node debugging switches in any spelling', () => {
@@ -56,6 +64,7 @@ describe('system arguments and the refusal message', () => {
 
   it('shows only a sanitized option name, through osascript arguments', () => {
     expect(switchLabel('--js-flags"; do shell script "x')).toBe('--js-flagsdoshellscriptx');
+    expect(switchLabel('--e')).toBe('-e');
     const spawn = vi.fn(() => ({ unref: vi.fn() }));
     explainRefusal('Test App', '--inspect', spawn);
     const [cmd, args, opts] = spawn.mock.calls[0] as unknown as [string, string[], object];
@@ -70,3 +79,51 @@ describe('system arguments and the refusal message', () => {
   });
 });
 
+describe('launchVariableIn', () => {
+  const NAMES = [
+    'NODE_COMPILE_CACHE', 'NODE_COMPILE_CACHE_PORTABLE', 'NODE_USE_ENV_PROXY',
+    'NODE_USE_SYSTEM_CA', 'NODE_DEBUG',
+  ];
+
+  it('finds each variable alone, with any non-empty value', () => {
+    for (const name of NAMES) {
+      for (const value of ['1', '0', ' ', '/tmp/x']) {
+        expect(launchVariableIn({ HOME: '/h', [name]: value }), `${name}=${value}`).toBe(name);
+      }
+    }
+  });
+
+  it('lets an ordinary environment through', () => {
+    expect(launchVariableIn({})).toBeNull();
+    expect(launchVariableIn({ NODE_DEBUG: '', NODE_COMPILE_CACHE: undefined })).toBeNull();
+    expect(launchVariableIn({
+      HOME: '/h', PATH: '/usr/bin', HTTPS_PROXY: 'http://p:1', HTTP_PROXY: 'http://p:1', NO_PROXY: 'x',
+    })).toBeNull();
+  });
+
+  it('names the variable in the message', () => {
+    const spawn = vi.fn(() => ({ unref: vi.fn() }));
+    explainVariableRefusal('Test App', 'NODE_DEBUG', spawn);
+    const [, args] = spawn.mock.calls[0] as unknown as [string, string[]];
+    expect(args.slice(-2)[0]).toBe('Test App did not start');
+    expect(args.slice(-1)[0]).toContain('NODE_DEBUG is set');
+  });
+});
+
+describe('start order', () => {
+  const read = (f: string) => readFileSync(path.join(__dirname, '../../electron', f), 'utf8');
+  const imports = (f: string) =>
+    [...read(f).matchAll(/^(?:import|export)\b[^;]*?['"]([^'"]+)['"];/gm)].map((m) => m[1]);
+
+  it('main.ts loads the start check before anything else', () => {
+    expect(imports('main.ts')[0]).toBe('./start-guard');
+  });
+
+  it('the start check loads only what it needs', () => {
+    expect(imports('start-guard.ts')).toEqual([
+      'electron', 'node:child_process', './debug-switches', './release-build',
+    ]);
+    expect(imports('debug-switches.ts')).toEqual([]);
+    expect(imports('release-build.ts')).toEqual(['electron']);
+  });
+});

@@ -29,6 +29,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
+from . import private_files
+
 
 SCHEMA_VERSION = 2
 
@@ -117,7 +119,10 @@ def _ensure_initialized() -> None:
 def _do_initialize() -> None:
     global _initialized
     _db_path.parent.mkdir(parents=True, exist_ok=True)
+    # Before the first write, so side files SQLite creates copy the mode.
+    private_files.tighten_sqlite(_db_path)
     with _connect() as conn:
+        private_files.tighten_sqlite(_db_path)
         conn.executescript(_SCHEMA_DDL)
         cur = conn.execute("SELECT version FROM schema_version")
         row = cur.fetchone()

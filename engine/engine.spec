@@ -7,7 +7,9 @@
 # onedir (NOT onefile): no per-launch temp re-extraction (keeps cold start
 # fast) and every Mach-O signs cleanly in electron-builder's pass later.
 
+import importlib.util
 import os
+import sys
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -41,15 +43,41 @@ hiddenimports += ["websockets", "httptools", "uvloop"]
 # Our own package (relative imports resolve via pathex = repo_root).
 hiddenimports += collect_submodules("engine")
 
+
+# Test files, ours and the libraries', are not part of the app.
+def _is_test(parts):
+    return any(p in ("tests", "test") or p.startswith("test_") or p == "conftest" for p in parts)
+
+
+hiddenimports = [m for m in hiddenimports if not _is_test(m.split("."))]
+datas = [
+    (src, dest) for src, dest in datas
+    if not _is_test([*dest.split(os.sep), os.path.splitext(os.path.basename(src))[0]])
+]
+
+# Python's record of how it was built names folders of the build Mac. Freeze a
+# copy without them; nothing in the app compiles against these paths.
+def _neutral_build_record():
+    import sysconfig
+
+    name = sysconfig._get_sysconfigdata_name()
+    source = importlib.util.find_spec(name).origin
+    folder = os.path.join(repo_root, "build", "sysconfig")
+    os.makedirs(folder, exist_ok=True)
+    with open(source, encoding="utf-8") as src, open(os.path.join(folder, name + ".py"), "w", encoding="utf-8") as out:
+        out.write(src.read().replace(sys.base_prefix, "/usr/local").replace(os.path.expanduser("~"), "/usr/local"))
+    return folder
+
+
 a = Analysis(
     [entry],
-    pathex=[repo_root],
+    pathex=[_neutral_build_record(), repo_root],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib"],  # not used; trim weight
+    excludes=["tkinter", "matplotlib", "engine.tests", "google.genai.tests"],  # not used; trim weight
     noarchive=False,
 )
 

@@ -1,4 +1,6 @@
-import { app, BrowserWindow, dialog, session, shell } from 'electron';
+// First, so that it runs before the code of any other module.
+import './start-guard';
+import { app, BrowserWindow, dialog, session, shell, type MessageBoxOptions } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -40,20 +42,8 @@ import { CONSENT_VERSION, getAcceptedVersion, recordConsent } from './consent';
 import { registerUpdater } from './updater';
 import { ipc, setTrustedUrlCheck } from './guarded-ipc';
 import { guardNavigation, guardPermissions, makeTrustedUrlCheck } from './security';
-import { debugSwitchIn, explainRefusal, switchLabel } from './debug-switches';
 import { isPackagedApp } from './release-build';
-
-// Before anything else: a packaged build never runs with a debugging switch
-// (see debug-switches.ts).
-{
-  const refused = isPackagedApp() ? debugSwitchIn(process.argv, (n) => app.commandLine.hasSwitch(n)) : null;
-  if (refused) {
-    process.stderr.write(`[startup] refused command-line option ${switchLabel(refused)}\n`);
-    explainRefusal('Trading Agents Lab', refused, spawn);
-    app.exit(1);
-    process.exit(1);
-  }
-}
+import { closeUserData, PRIVATE_FILE } from './private-files';
 
 // A packaged app always verifies TLS certificates in its own requests
 // (updates, ChatGPT sign-in), whatever the environment says.
@@ -75,7 +65,7 @@ app.setName('Trading Agents Lab');
 // A failed signature check means this copy of the app was changed after it
 // was built; say so plainly instead of showing only a generic engine error.
 onSignatureFailure(() => {
-  void dialog.showMessageBox({
+  showOnWindow({
     type: 'error',
     message: 'Trading Agents Lab cannot run analyses',
     detail: 'This copy of the app is damaged or modified. Please reinstall it from tradingagentslab.ai.',
@@ -107,6 +97,13 @@ const ICON_PNG_PATH = path.join(process.env.APP_ROOT, 'build', 'icon.png');
 // so the two stay in sync if regenerated.
 
 let win: BrowserWindow | null = null;
+
+/** Show a message as a sheet on the app's window. A message without a window
+ * holds up the main process until it is answered; a sheet does not. */
+function showOnWindow(options: MessageBoxOptions): void {
+  if (win && !win.isDestroyed()) void dialog.showMessageBox(win, options);
+  else app.once('browser-window-created', (_event, created) => void dialog.showMessageBox(created, options));
+}
 
 async function createWindow() {
   const saved = await loadWindowState();
@@ -376,7 +373,7 @@ ipc.handle(
     // distinct while sorting chronologically in the folder.
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const file = path.join(dir, `${safe}-${stamp}.html`);
-    await fs.promises.writeFile(file, withTranscriptCsp(html), 'utf8');
+    await fs.promises.writeFile(file, withTranscriptCsp(html), PRIVATE_FILE);
     const openError = await shell.openPath(file);
     if (openError) throw new Error(openError);
     return file;
@@ -475,6 +472,7 @@ ipc.handle('oauth:openai:prepare', async (): Promise<{ connected: boolean }> => 
 });
 
 app.whenReady().then(() => {
+  closeUserData(app.getPath('userData'));
   // Refuse every web permission except clipboard writes from the app's page.
   guardPermissions(session.defaultSession, isTrustedUrl);
   // macOS: replace Electron's default dock icon with the Trading Agents

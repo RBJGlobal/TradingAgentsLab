@@ -4,7 +4,7 @@ This is intentionally *not* a wrapper around upstream's LangGraph. We pull the
 spirit of the upstream agent roles (their system prompts, their phase
 structure) but call the model directly with our own minimal orchestration.
 The full upstream-graph integration is a later phase; the simpler approach is
-controllable, debuggable, and stays under the founder's quota.
+controllable, debuggable, and stays within a normal API quota.
 
 Cost discipline (non-negotiable, enforced HERE not in adapters):
 - Total agents per session is bounded by `MAX_AGENTS_PER_SESSION = 12`

@@ -4,8 +4,7 @@ Why this module exists
 ----------------------
 The model pickers used to be lists baked into each build. Providers ship and
 retire models far more often than we ship releases, so the lists went stale
-(the founder's 2026-11-11 report: new Claude models missing, four entries for
-OpenRouter's hundreds). The OpenAI OAuth path already solved this with
+(new Claude models missing, four entries for OpenRouter's hundreds). The OpenAI OAuth path already solved this with
 ``engine/codex_models.py``; this module applies the same pattern to every
 provider a user can configure with an API key:
 
