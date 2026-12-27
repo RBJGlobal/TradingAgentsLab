@@ -1,3 +1,5 @@
+// First, so that it runs before the code of any other module.
+import './start-guard';
 import { app, BrowserWindow, dialog, session, shell, type MessageBoxOptions } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -40,21 +42,8 @@ import { CONSENT_VERSION, getAcceptedVersion, recordConsent } from './consent';
 import { registerUpdater } from './updater';
 import { ipc, setTrustedUrlCheck } from './guarded-ipc';
 import { guardNavigation, guardPermissions, makeTrustedUrlCheck } from './security';
-import { debugSwitchIn, explainRefusal, switchLabel } from './debug-switches';
 import { isPackagedApp } from './release-build';
 import { closeUserData, PRIVATE_FILE } from './private-files';
-
-// Before anything else: a packaged build never runs with a debugging switch
-// (see debug-switches.ts).
-{
-  const refused = isPackagedApp() ? debugSwitchIn(process.argv, (n) => app.commandLine.hasSwitch(n)) : null;
-  if (refused) {
-    process.stderr.write(`[startup] refused command-line option ${switchLabel(refused)}\n`);
-    explainRefusal('Trading Agents Lab', refused, spawn);
-    app.exit(1);
-    process.exit(1);
-  }
-}
 
 // A packaged app always verifies TLS certificates in its own requests
 // (updates, ChatGPT sign-in), whatever the environment says.

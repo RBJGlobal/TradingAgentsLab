@@ -66,6 +66,21 @@ export function debugSwitchIn(
   return null;
 }
 
+/** Environment variables a packaged build does not start with. Node acts on
+ * these before the app's first line, and the app needs none of them. */
+const LAUNCH_VARIABLES = [
+  'NODE_COMPILE_CACHE',
+  'NODE_COMPILE_CACHE_PORTABLE',
+  'NODE_USE_ENV_PROXY',
+  'NODE_USE_SYSTEM_CA',
+  'NODE_DEBUG',
+] as const;
+
+/** The first of those variables set to any non-empty text, or null. */
+export function launchVariableIn(env: Readonly<Record<string, string | undefined>>): string | null {
+  return LAUNCH_VARIABLES.find((name) => Boolean(env[name])) ?? null;
+}
+
 /** The refused switch as safe display text: letters, digits and dashes only. */
 export function switchLabel(name: string): string {
   const label = name.replace(/[^A-Za-z0-9-]/g, '').slice(0, 48);
@@ -77,11 +92,7 @@ type Spawn = (cmd: string, args: string[], opts: { detached: boolean; stdio: 'ig
 
 /** Tell the user why the app closed, without keeping it running: a separate
  * osascript process shows the alert after this process has exited. */
-export function explainRefusal(appName: string, name: string, spawn: Spawn): void {
-  const label = switchLabel(name);
-  const message =
-    `It was opened with the command-line option ${label}, which this app does not accept. ` +
-    'Open it from the Applications folder or the Dock.';
+function showRefusal(appName: string, message: string, spawn: Spawn): void {
   try {
     spawn(
       '/usr/bin/osascript',
@@ -94,3 +105,21 @@ export function explainRefusal(appName: string, name: string, spawn: Spawn): voi
   }
 }
 
+export function explainRefusal(appName: string, name: string, spawn: Spawn): void {
+  showRefusal(
+    appName,
+    `It was opened with the command-line option ${switchLabel(name)}, which this app does not accept. ` +
+      'Open it from the Applications folder or the Dock.',
+    spawn,
+  );
+}
+
+/** `name` is always one of LAUNCH_VARIABLES, so it is shown as it is. */
+export function explainVariableRefusal(appName: string, name: string, spawn: Spawn): void {
+  showRefusal(
+    appName,
+    `The environment variable ${name} is set, and this app does not start with it. ` +
+      'Remove it, then open the app from the Applications folder or the Dock.',
+    spawn,
+  );
+}
